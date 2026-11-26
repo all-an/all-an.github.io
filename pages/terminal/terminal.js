@@ -112,6 +112,23 @@ const VIRTUAL_FILES = {
         '    }',
         '}',
     ].join('\n'),
+    'example.odin': [
+        'package main',
+        'import "core:fmt"',
+        '',
+        'fibonacci :: proc(n: int) -> int {',
+        '    if n <= 1 {',
+        '        return n',
+        '    }',
+        '    return fibonacci(n - 1) + fibonacci(n - 2)',
+        '}',
+        '',
+        'main :: proc() {',
+        '    for i in 0..<7 {',
+        '        fmt.printf("fib(%d) = %d\\n", i, fibonacci(i))',
+        '    }',
+        '}',
+    ].join('\n'),
 };
 
 // Loads any user-saved files (stored as strings under STORAGE_FILE_PREFIX) from localStorage.
@@ -282,6 +299,38 @@ function runJavaCommand(args) {
     return null;
 }
 
+// Executes an Odin source file from VIRTUAL_FILES using OdinRunner and prints stdout/stderr.
+function runOdinCommand(args) {
+    const fileArg = args[0] === 'run' ? args[1] : args[0];
+    if (!fileArg) {
+        return ['Usage: odin <file.odin> (or odin run <file.odin>)'];
+    }
+    const filename = fileArg.endsWith('.odin') ? fileArg : `${fileArg}.odin`;
+    if (typeof VIRTUAL_FILES[filename] === 'undefined') {
+        printLine(`odin: can't open file '${fileArg}': No such file or directory`, 'error');
+        return null;
+    }
+
+    const rawContent = VIRTUAL_FILES[filename];
+    const codeString = Array.isArray(rawContent) ? rawContent.join('\n') : String(rawContent);
+
+    printLine(`Running ${filename} with Odin interpreter...`);
+    scrollBottom();
+
+    window.OdinRunner.runOdinFile(codeString)
+        .then(({ outLines, errLines }) => {
+            outLines.forEach(line => printLine(line, 'output'));
+            errLines.forEach(line => printLine(line, 'error'));
+            scrollBottom();
+        })
+        .catch(err => {
+            printLine(`Odin error: ${err.message || err}`, 'error');
+            scrollBottom();
+        });
+
+    return null;
+}
+
 // ── Commands ──────────────────────────────────────────────────────────────────
 const COMMANDS = {
 
@@ -290,11 +339,12 @@ const COMMANDS = {
         return [
             'Available commands:',
             '  help              Show this help message',
-            '  vim [file]        Open PseudoVimim editor (Ctrl+E evaluates Python, C, ASM, or Java)',
+            '  vim [file]        Open PseudoVimim editor (Ctrl+E evaluates Python, C, ASM, Java, or Odin)',
             '  python <file.py>  Run a Python 3 file using Pyodide',
             '  c <file.c>        Run a C file (also aliased as gcc or cc)',
             '  asm <file.asm>    Run an x86-64 Assembly file (also aliased as nasm)',
             '  java <File.java>  Run a Java source file (also aliased as javac)',
+            '  odin <file.odin>  Run an Odin source file (or odin run <file.odin>)',
             '  ls                List files in the current directory',
             '  cat <file>        Print the contents of a file',
             '  hostname <name>   Change "guest" in virtualpseudoos@guest to <name>',
@@ -338,6 +388,9 @@ const COMMANDS = {
     // Runs a Java source file via JavaRunner (also aliased as `javac`).
     java:  runJavaCommand,
     javac: runJavaCommand,
+
+    // Runs an Odin source file via OdinRunner.
+    odin:  runOdinCommand,
 
     // Lists all virtual files in /home/visitor.
     ls() {
@@ -546,6 +599,14 @@ scrollBottom();
 const courseParam = new URLSearchParams(window.location.search).get('course');
 if (courseParam === 'java' && window.JavaCourse) {
     window.JavaCourse.setupTerminal({
+        commands:     COMMANDS,
+        virtualFiles: VIRTUAL_FILES,
+        termShell,
+        printLine,
+        scrollBottom,
+    });
+} else if (courseParam === 'odin' && window.OdinCourse) {
+    window.OdinCourse.setupTerminal({
         commands:     COMMANDS,
         virtualFiles: VIRTUAL_FILES,
         termShell,

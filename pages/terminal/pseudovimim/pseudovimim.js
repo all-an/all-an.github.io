@@ -31,12 +31,56 @@ let vimFilesRef      = null;      // reference to the terminal's VIRTUAL_FILES m
 let vimOnExit        = null;      // callback invoked when quitting PseudoVimim
 let vimActiveCourse  = null;      // active course controller (e.g. window.OdinCourse) when in course mode
 
+// Right vertical split buffer state (for side-by-side `:hint`, `:score`, and `:vimst`)
+let vimSplitActive    = false;
+let vimSplitFocused   = false;    // true when keyboard focus is inside the right split pane
+let vimSplitCursorRow = 0;        // 0-indexed current line in the right split buffer
+let vimSplitCursorCol = 0;        // 0-indexed current column in the right split buffer
+let vimSplitKind      = '';       // 'hint' | 'score' | 'vimst' | ''
+let vimSplitTitle     = '';
+let vimSplitLines     = [];
+let vimSplitHighlight = true;
+
+// Built-in `:vimst` Vim instructions reference buffer lines
+const VIMST_GUIDE_LINES = [
+    '═════ PseudoVimim Instructions (:vimst) ═════',
+    'Modes:',
+    '  i / a / o / O   Enter INSERT mode to type',
+    '  Esc             Return to NORMAL mode',
+    '  :               Enter COMMAND mode',
+    '',
+    'Split Window Focus & Scrolling:',
+    '  Tab  (or Ctrl+W) Switch focus Left <-> Right',
+    '  j / k / ↑ / ↓    Scroll / move up & down',
+    '  gg / G           Jump to top / bottom line',
+    '  :q               Close right split pane',
+    '',
+    'Normal Mode Editing:',
+    '  h j k l          Move cursor left/down/up/right',
+    '  w / b / 0 / $    Word forward/back, line start/end',
+    '  dd / yy / p      Delete, yank (copy), paste line',
+    '  x / r<ch> / u    Delete char, replace char, undo',
+    '',
+    'Course & Evaluation Commands:',
+    '  Ctrl+E           Evaluate code on current line',
+    '  :hint            Toggle right code hint split',
+    '  :score           Toggle right mastery score split',
+    '  :vimst           Toggle this Vim instructions split',
+    '  :next / :prev    Next or previous course part',
+    '  :part <N>        Jump directly to part N',
+];
+
 // DOM elements inside `#vim-container`
-const container  = document.getElementById('vim-container');
-const rowsEl     = document.getElementById('vim-rows');
-const statusFile = document.getElementById('vim-status-file');
-const statusPos  = document.getElementById('vim-status-pos');
-const cmdLineEl  = document.getElementById('vim-cmdline');
+const container       = document.getElementById('vim-container');
+const leftPaneEl      = document.getElementById('vim-left-pane');
+const rowsEl          = document.getElementById('vim-rows');
+const statusFile      = document.getElementById('vim-status-file');
+const statusPos       = document.getElementById('vim-status-pos');
+const splitPaneEl     = document.getElementById('vim-split-pane');
+const splitRowsEl     = document.getElementById('vim-split-rows');
+const splitStatusFile = document.getElementById('vim-split-status-file');
+const splitStatusPos  = document.getElementById('vim-split-status-pos');
+const cmdLineEl       = document.getElementById('vim-cmdline');
 
 // Saves a copy of the current buffer and cursor position onto the undo stack.
 function pushUndoSnapshot() {
@@ -86,6 +130,15 @@ function clampCursor() {
         // In Normal mode the cursor sits on an existing character (or 0 if empty)
         vimCursorCol = Math.max(0, Math.min(vimCursorCol, Math.max(0, lineLen - 1)));
     }
+
+    if (vimSplitLines.length > 0) {
+        vimSplitCursorRow = Math.max(0, Math.min(vimSplitCursorRow, vimSplitLines.length - 1));
+        const splitLineLen = vimSplitLines[vimSplitCursorRow].length;
+        vimSplitCursorCol = Math.max(0, Math.min(vimSplitCursorCol, Math.max(0, splitLineLen - 1)));
+    } else {
+        vimSplitCursorRow = 0;
+        vimSplitCursorCol = 0;
+    }
 }
 
 // Returns the syntax highlighter (`PythonHighlight`, `CHighlight`, or `AsmHighlight`) matching `vimFilename`.
@@ -102,6 +155,9 @@ function getActiveHighlighter() {
     }
     if (lowerName.endsWith('.java') && window.JavaHighlight) {
         return window.JavaHighlight;
+    }
+    if (lowerName.endsWith('.odin') && window.OdinHighlight) {
+        return window.OdinHighlight;
     }
     return null;
 }
@@ -142,8 +198,9 @@ function appendHighlightedSlice(parentEl, fullLineTokens, startCol, endCol, fall
 
 // Builds a single buffer row DOM element with optional line number, syntax highlight, cursor cell, and inline Ctrl+E result.
 function buildBufferRow(lineText, rowIndex) {
+    const isFocusedRow = !vimSplitFocused && rowIndex === vimCursorRow;
     const row = document.createElement('div');
-    row.className = 'vim-row' + (rowIndex === vimCursorRow ? ' active-row' : '');
+    row.className = 'vim-row' + (isFocusedRow ? ' active-row' : '');
 
     if (vimShowNumbers) {
         const gutter = document.createElement('span');
@@ -158,7 +215,7 @@ function buildBufferRow(lineText, rowIndex) {
     const highlighter = getActiveHighlighter();
     const lineTokens  = highlighter && lineText.length > 0 ? highlighter.tokenizeLine(lineText) : null;
 
-    if (rowIndex === vimCursorRow) {
+    if (isFocusedRow) {
         const atChar = vimCursorCol < lineText.length ? lineText[vimCursorCol] : ' ';
 
         appendHighlightedSlice(content, lineTokens, 0, vimCursorCol, lineText);
@@ -179,7 +236,7 @@ function buildBufferRow(lineText, rowIndex) {
 
     row.appendChild(content);
 
-    // Append inline Python evaluation output (Ctrl+E) on the same line in a distinct color
+    // Append inline evaluation output (Ctrl+E) on the same line in a distinct color
     const evalInfo = vimInlineResults[rowIndex];
     if (evalInfo && evalInfo.text) {
         const evalSpan = document.createElement('span');
@@ -191,7 +248,102 @@ function buildBufferRow(lineText, rowIndex) {
     return row;
 }
 
-// Renders all buffer lines, trailing tilde (~) rows, the status bar, and the bottom command bar.
+// Builds a read-only row for the right-side vertical split buffer (`:hint`, `:score`, or `:vimst`).
+function buildSplitBufferRow(lineText, rowIndex) {
+    const isFocusedRow = vimSplitFocused && rowIndex === vimSplitCursorRow;
+    const row = document.createElement('div');
+    row.className = 'vim-row' + (isFocusedRow ? ' active-row' : '');
+
+    if (vimShowNumbers) {
+        const gutter = document.createElement('span');
+        gutter.className   = 'vim-gutter';
+        gutter.textContent = String(rowIndex + 1);
+        row.appendChild(gutter);
+    }
+
+    const content = document.createElement('span');
+    content.className = 'vim-line-text';
+
+    const highlighter = vimSplitHighlight ? getActiveHighlighter() : null;
+    const lineTokens  = highlighter && lineText.length > 0 ? highlighter.tokenizeLine(lineText) : null;
+
+    if (isFocusedRow) {
+        const atChar = vimSplitCursorCol < lineText.length ? lineText[vimSplitCursorCol] : ' ';
+        appendHighlightedSlice(content, lineTokens, 0, vimSplitCursorCol, lineText);
+
+        const cursorSpan = document.createElement('span');
+        cursorSpan.className   = 'vim-cursor-normal';
+        cursorSpan.textContent = atChar;
+        content.appendChild(cursorSpan);
+
+        if (vimSplitCursorCol < lineText.length) {
+            appendHighlightedSlice(content, lineTokens, vimSplitCursorCol + 1, lineText.length, lineText);
+        }
+    } else if (lineText.length > 0) {
+        appendHighlightedSlice(content, lineTokens, 0, lineText.length, lineText);
+    } else {
+        content.textContent = ' ';
+    }
+
+    row.appendChild(content);
+    return row;
+}
+
+// Closes the right-side vertical split buffer pane and returns focus to the left editor pane.
+function closeSplitPane() {
+    vimSplitActive    = false;
+    vimSplitFocused   = false;
+    vimSplitCursorRow = 0;
+    vimSplitCursorCol = 0;
+    vimSplitKind      = '';
+    vimSplitTitle     = '';
+    vimSplitLines     = [];
+    vimSplitHighlight = true;
+    if (splitPaneEl) {
+        splitPaneEl.classList.remove('active', 'focused');
+    }
+    if (leftPaneEl) {
+        leftPaneEl.classList.remove('unfocused');
+    }
+}
+
+// Opens or updates the right-side vertical split buffer with `:hint`, `:score`, or `:vimst` content.
+function openSplitPane(kind, splitData) {
+    if (!splitData || !Array.isArray(splitData.lines)) {
+        return false;
+    }
+    vimSplitActive    = true;
+    vimSplitFocused   = false;
+    vimSplitCursorRow = 0;
+    vimSplitCursorCol = 0;
+    vimSplitKind      = kind;
+    vimSplitTitle     = splitData.title || kind;
+    vimSplitLines     = splitData.lines;
+    vimSplitHighlight = Boolean(splitData.highlight);
+    return true;
+}
+
+// Toggles active keyboard focus between the left editor pane and the right vertical split pane (`Tab` or `Ctrl+W`).
+function toggleSplitFocus() {
+    if (!vimSplitActive) {
+        return false;
+    }
+    vimSplitFocused = !vimSplitFocused;
+    vimPendingKey   = '';
+    if (vimSplitFocused && vimMode === 'INSERT') {
+        vimMode = 'NORMAL';
+    }
+    clampCursor();
+    setStatusMessage(
+        vimSplitFocused
+            ? 'Focused right split (j/k/gg/G to scroll, Tab or Ctrl+W to return left)'
+            : 'Focused left editor pane',
+        false
+    );
+    return true;
+}
+
+// Renders all buffer lines, trailing tilde (~) rows, the optional right split buffer, the status bar, and the bottom command bar.
 function renderVim() {
     rowsEl.innerHTML = '';
 
@@ -209,6 +361,44 @@ function renderVim() {
         tildeSpan.textContent = '~';
         tildeRow.appendChild(tildeSpan);
         rowsEl.appendChild(tildeRow);
+    }
+
+    if (leftPaneEl) {
+        leftPaneEl.classList.toggle('unfocused', Boolean(vimSplitActive && vimSplitFocused));
+    }
+
+    // Render the right vertical split buffer if active (`:hint`, `:score`, or `:vimst`)
+    if (splitPaneEl && splitRowsEl) {
+        splitPaneEl.classList.toggle('active', vimSplitActive);
+        splitPaneEl.classList.toggle('focused', Boolean(vimSplitActive && vimSplitFocused));
+        if (vimSplitActive) {
+            splitRowsEl.innerHTML = '';
+            for (let i = 0; i < vimSplitLines.length; i++) {
+                splitRowsEl.appendChild(buildSplitBufferRow(vimSplitLines[i], i));
+            }
+            const splitTildes = Math.max(1, MIN_VISIBLE_ROWS - vimSplitLines.length);
+            for (let t = 0; t < splitTildes; t++) {
+                const tildeRow = document.createElement('div');
+                tildeRow.className = 'vim-row';
+                const tildeSpan = document.createElement('span');
+                tildeSpan.className   = 'vim-tilde';
+                tildeSpan.textContent = '~';
+                tildeRow.appendChild(tildeSpan);
+                splitRowsEl.appendChild(tildeRow);
+            }
+            if (splitStatusFile) {
+                splitStatusFile.textContent = `"${vimSplitTitle}" — ${vimSplitLines.length}L`;
+            }
+            if (splitStatusPos) {
+                splitStatusPos.textContent = vimSplitFocused
+                    ? `SPLIT ${vimSplitCursorRow + 1},${vimSplitCursorCol + 1} (Tab: left)`
+                    : `[RO] Tab/Ctrl+W: focus`;
+            }
+            const activeSplitRow = splitRowsEl.querySelector('.active-row');
+            if (activeSplitRow) {
+                activeSplitRow.scrollIntoView({ block: 'nearest' });
+            }
+        }
     }
 
     // Keep the active cursor row scrolled into view
@@ -258,12 +448,54 @@ function saveBuffer(targetName) {
     return true;
 }
 
-// Evaluates the current Python, C, Assembly, or Java line/block on Ctrl+E and displays the result inline.
+// Evaluates the current Python, C, Assembly, Java, or Odin line/block on Ctrl+E and displays the result inline.
 async function handleCtrlE() {
     const lowerName  = (vimFilename || '').toLowerCase();
     const isCFile    = lowerName.endsWith('.c') || lowerName.endsWith('.h');
     const isAsmFile  = lowerName.endsWith('.asm') || lowerName.endsWith('.s');
     const isJavaFile = lowerName.endsWith('.java');
+    const isOdinFile = lowerName.endsWith('.odin');
+
+    if (isOdinFile) {
+        if (!window.OdinRunner) {
+            setStatusMessage('Odin runner is not available', true);
+            renderVim();
+            return;
+        }
+        setStatusMessage('Evaluating Odin...', false);
+        renderVim();
+
+        try {
+            let result = await window.OdinRunner.evaluateVimTarget(vimLines, vimCursorRow);
+            if (vimActiveCourse && typeof vimActiveCourse.formatEvalResult === 'function') {
+                result = vimActiveCourse.formatEvalResult(result);
+            }
+            if (result && result.text) {
+                vimInlineResults[result.targetRow] = {
+                    text:    result.text,
+                    isError: result.isError,
+                };
+                if (result.isError) {
+                    setStatusMessage(result.text, true);
+                } else {
+                    setStatusMessage(`Evaluated line ${result.targetRow + 1}`, false);
+                }
+                if (vimSplitActive && vimSplitKind === 'score' && vimActiveCourse && typeof vimActiveCourse.getScoreSplitData === 'function') {
+                    openSplitPane('score', vimActiveCourse.getScoreSplitData());
+                }
+            } else {
+                setStatusMessage('Nothing to evaluate on this line', false);
+            }
+        } catch (err) {
+            const errMsg = `Odin error: ${err.message || err}`;
+            setStatusMessage(
+                vimActiveCourse ? `${errMsg} — type :hint` : errMsg,
+                true
+            );
+        }
+        renderVim();
+        return;
+    }
 
     if (isJavaFile) {
         if (!window.JavaRunner) {
@@ -288,6 +520,9 @@ async function handleCtrlE() {
                     setStatusMessage(result.text, true);
                 } else {
                     setStatusMessage(`Evaluated line ${result.targetRow + 1}`, false);
+                }
+                if (vimSplitActive && vimSplitKind === 'score' && vimActiveCourse && typeof vimActiveCourse.getScoreSplitData === 'function') {
+                    openSplitPane('score', vimActiveCourse.getScoreSplitData());
                 }
             } else {
                 setStatusMessage('Nothing to evaluate on this line', false);
@@ -400,12 +635,27 @@ function executeExCommand(rawCmd) {
 
         case 'q':
         case 'quit':
-            if (vimDirty) {
+            if (vimSplitActive) {
+                closeSplitPane();
+                setStatusMessage('', false);
+                renderVim();
+            } else if (vimDirty) {
                 setStatusMessage('E37: No write since last change (add ! to override, or use :wq)', true);
                 renderVim();
             } else {
                 closeVim();
             }
+            break;
+
+        case 'only':
+        case 'on':
+        case 'close':
+        case 'clo':
+            if (vimSplitActive) {
+                closeSplitPane();
+                setStatusMessage('', false);
+            }
+            renderVim();
             break;
 
         case 'q!':
@@ -455,13 +705,15 @@ function executeExCommand(rawCmd) {
                     vimCursorCol     = 0;
                     vimInlineResults = {};
                     vimDirty         = false;
+                    closeSplitPane();
                     if (vimFilesRef && vimFilename) {
                         vimFilesRef[vimFilename] = vimLines.join('\n');
                     }
                     clampCursor();
                     setStatusMessage('', false);
                 } else {
-                    setStatusMessage('Already at the final part (20/20)', false);
+                    const maxP = typeof vimActiveCourse.getTotalParts === 'function' ? vimActiveCourse.getTotalParts() : 20;
+                    setStatusMessage(`Already at the final part (${maxP}/${maxP})`, false);
                 }
             } else {
                 setStatusMessage(`E492: Not an editor command: ${trimmed}`, true);
@@ -479,6 +731,7 @@ function executeExCommand(rawCmd) {
                     vimCursorCol     = 0;
                     vimInlineResults = {};
                     vimDirty         = false;
+                    closeSplitPane();
                     if (vimFilesRef && vimFilename) {
                         vimFilesRef[vimFilename] = vimLines.join('\n');
                     }
@@ -503,13 +756,15 @@ function executeExCommand(rawCmd) {
                     vimCursorCol     = 0;
                     vimInlineResults = {};
                     vimDirty         = false;
+                    closeSplitPane();
                     if (vimFilesRef && vimFilename) {
                         vimFilesRef[vimFilename] = vimLines.join('\n');
                     }
                     clampCursor();
                     setStatusMessage('', false);
                 } else {
-                    setStatusMessage('Usage: :part <1-20>', true);
+                    const maxP = typeof vimActiveCourse.getTotalParts === 'function' ? vimActiveCourse.getTotalParts() : 20;
+                    setStatusMessage(`Usage: :part <1-${maxP}>`, true);
                 }
             } else {
                 setStatusMessage(`E492: Not an editor command: ${trimmed}`, true);
@@ -518,9 +773,16 @@ function executeExCommand(rawCmd) {
             break;
 
         case 'hint':
-            if (vimActiveCourse && typeof vimActiveCourse.showHintPopup === 'function') {
-                vimActiveCourse.showHintPopup();
-                setStatusMessage('Hint opened (press Esc to close)', false);
+            if (vimActiveCourse && typeof vimActiveCourse.getHintSplitData === 'function') {
+                if (vimSplitActive && vimSplitKind === 'hint') {
+                    closeSplitPane();
+                    setStatusMessage('Hint split closed', false);
+                } else {
+                    const splitData = vimActiveCourse.getHintSplitData();
+                    if (openSplitPane('hint', splitData)) {
+                        setStatusMessage('Hint opened in right split — Tab/Ctrl+W to focus & scroll (:hint or :q to close)', false);
+                    }
+                }
             } else {
                 setStatusMessage(`E492: Not an editor command: ${trimmed}`, true);
             }
@@ -528,11 +790,33 @@ function executeExCommand(rawCmd) {
             break;
 
         case 'score':
-            if (vimActiveCourse && typeof vimActiveCourse.showScorePopup === 'function') {
-                vimActiveCourse.showScorePopup();
-                setStatusMessage('Score opened (press Esc to close)', false);
+            if (vimActiveCourse && typeof vimActiveCourse.getScoreSplitData === 'function') {
+                if (vimSplitActive && vimSplitKind === 'score') {
+                    closeSplitPane();
+                    setStatusMessage('Score split closed', false);
+                } else {
+                    const splitData = vimActiveCourse.getScoreSplitData();
+                    if (openSplitPane('score', splitData)) {
+                        setStatusMessage('Score opened in right split — Tab/Ctrl+W to focus & scroll (:score or :q to close)', false);
+                    }
+                }
             } else {
                 setStatusMessage(`E492: Not an editor command: ${trimmed}`, true);
+            }
+            renderVim();
+            break;
+
+        case 'vimst':
+            if (vimSplitActive && vimSplitKind === 'vimst') {
+                closeSplitPane();
+                setStatusMessage('Vim instructions split closed', false);
+            } else {
+                openSplitPane('vimst', {
+                    title:     'vimst — vim instructions',
+                    lines:     VIMST_GUIDE_LINES,
+                    highlight: false,
+                });
+                setStatusMessage('Vim instructions opened in right split — Tab/Ctrl+W to focus & scroll (:vimst or :q to close)', false);
             }
             renderVim();
             break;
@@ -580,6 +864,99 @@ function moveWordBackward() {
 // Handles keystrokes while PseudoVimim is in NORMAL mode.
 function handleNormalKey(e) {
     setStatusMessage('', false);
+
+    // Tab in NORMAL mode switches focus between the left editor pane and the right split pane
+    if (e.key === 'Tab') {
+        if (toggleSplitFocus()) {
+            renderVim();
+        }
+        return;
+    }
+
+    // buffered Ctrl+W window command (`Ctrl+W w`, `Ctrl+W l`, `Ctrl+W h`, `Ctrl+W q`, `Ctrl+W c`)
+    if (vimPendingKey === 'C-w') {
+        vimPendingKey = '';
+        const k = e.key.toLowerCase();
+        if (['w', 'l', 'h', 'p', 'arrowleft', 'arrowright', 'tab'].includes(k)) {
+            toggleSplitFocus();
+        } else if (k === 'q' || k === 'c' || k === 'o') {
+            if (vimSplitActive) {
+                closeSplitPane();
+                setStatusMessage('Split closed', false);
+            }
+        }
+        renderVim();
+        return;
+    }
+
+    // When the right read-only split pane is focused, route motions (`j`, `k`, `h`, `l`, `0`, `$`, `gg`, `G`, `:`) to `vimSplitCursorRow`
+    if (vimSplitActive && vimSplitFocused) {
+        if (vimPendingKey === 'g') {
+            vimPendingKey = '';
+            if (e.key === 'g') {
+                vimSplitCursorRow = 0;
+                vimSplitCursorCol = 0;
+                clampCursor();
+            }
+            renderVim();
+            return;
+        }
+        switch (e.key) {
+            case 'j':
+            case 'ArrowDown':
+                vimSplitCursorRow++;
+                clampCursor();
+                break;
+            case 'k':
+            case 'ArrowUp':
+                vimSplitCursorRow--;
+                clampCursor();
+                break;
+            case 'h':
+            case 'ArrowLeft':
+                vimSplitCursorCol = Math.max(0, vimSplitCursorCol - 1);
+                break;
+            case 'l':
+            case 'ArrowRight':
+                vimSplitCursorCol++;
+                clampCursor();
+                break;
+            case '0':
+            case 'Home':
+                vimSplitCursorCol = 0;
+                break;
+            case '$':
+            case 'End':
+                vimSplitCursorCol = Math.max(0, (vimSplitLines[vimSplitCursorRow] || '').length - 1);
+                break;
+            case 'G':
+                vimSplitCursorRow = Math.max(0, vimSplitLines.length - 1);
+                vimSplitCursorCol = 0;
+                clampCursor();
+                break;
+            case 'g':
+                vimPendingKey = 'g';
+                break;
+            case 'q':
+                closeSplitPane();
+                setStatusMessage('Split closed', false);
+                break;
+            case 'i':
+            case 'a':
+            case 'o':
+            case 'O':
+                // Returning to insert mode automatically focuses the left editable buffer
+                vimSplitFocused = false;
+                setStatusMessage('Switched to left pane for editing', false);
+                break;
+            case ':':
+                vimMode       = 'COMMAND';
+                vimCommandBuf = '';
+                break;
+        }
+        renderVim();
+        return;
+    }
 
     // Handle two-key sequences ('dd', 'yy', 'gg', 'r<char>')
     if (vimPendingKey === 'r') {
@@ -940,19 +1317,18 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     e.stopImmediatePropagation();
 
-    // If the course hint mini-terminal popup is open, Esc or Enter closes it
-    if (vimActiveCourse && typeof vimActiveCourse.isHintOpen === 'function' && vimActiveCourse.isHintOpen()) {
-        if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'q') {
-            vimActiveCourse.hideHintPopup();
-            setStatusMessage('', false);
-            renderVim();
-        }
+    // Ctrl+E evaluates the current line or function block inline
+    if (e.ctrlKey && e.key.toLowerCase() === 'e') {
+        handleCtrlE();
         return;
     }
 
-    // Ctrl+E evaluates the current Python line or function block inline
-    if (e.ctrlKey && e.key.toLowerCase() === 'e') {
-        handleCtrlE();
+    // Ctrl+W switches focus between left editor and right split pane (or starts a Ctrl+W window command in Normal mode)
+    if (e.ctrlKey && e.key.toLowerCase() === 'w') {
+        if (vimSplitActive) {
+            toggleSplitFocus();
+            renderVim();
+        }
         return;
     }
 
@@ -981,6 +1357,7 @@ window.PseudoVimim = {
         vimCommandBuf    = '';
         vimUndoStack     = [];
         vimInlineResults = {};
+        closeSplitPane();
 
         if (vimActiveCourse) {
             if (!vimActiveCourse.isStarted()) {

@@ -48,12 +48,12 @@ const JAVA_COURSE_STEPS = [
         title:      'Introduction',
         lines: [
             '// welcome to learning the java programming language (20 parts)',
-            '// commands: :next (next part) | :prev (previous) | :part <1-20>',
-            '//           :hint (code hint) | :score (view mastery score)',
-            '// goal: 0 hints and 0 errors on each part until total',
-            '// understanding and memorization to be a java developer',
+            '// commands: :next (next) | :prev (prev) | :part <1-20> | :vimst (vim guide)',
+            '//           :hint (right split hint) | :score (right split score)',
+            '// split focus: press Tab (or Ctrl+W) in NORMAL mode to focus right split',
+            '//              and scroll with j / k / gg / G, or :q to close split',
         ],
-        hint: '// Type :next and press Enter to begin Part 1 (Hello World).',
+        hint: '// Type :next and press Enter to begin Part 1 (Hello World).\n// Type :vimst at any time to view PseudoVimim keybindings.',
     },
     {
         partNumber: 1,
@@ -496,7 +496,6 @@ const JAVA_COURSE_STEPS = [
 
 let currentStepIndex = 0;
 let courseStarted    = false;
-let modalPopupEl     = null;
 
 // Score tracking across the course session (per part and overall totals)
 let totalHintsUsed  = 0;
@@ -527,9 +526,13 @@ function isStarted() {
     return courseStarted;
 }
 
+// Returns the total number of numbered lesson parts (20).
+function getTotalParts() {
+    return JAVA_COURSE_STEPS.length - 1;
+}
+
 // Advances to the next lesson step when the learner runs `:next` in PseudoVimim.
 function nextStep() {
-    hideModalPopup();
     if (currentStepIndex < JAVA_COURSE_STEPS.length - 1) {
         currentStepIndex++;
         getPartStat(currentStepIndex);
@@ -546,7 +549,6 @@ function nextStep() {
 
 // Moves back to the previous lesson step when the learner runs `:prev` in PseudoVimim.
 function prevStep() {
-    hideModalPopup();
     if (currentStepIndex > 0) {
         currentStepIndex--;
         getPartStat(currentStepIndex);
@@ -563,7 +565,6 @@ function prevStep() {
 
 // Jumps directly to a specific lesson part number (`:part 1` .. `:part 20`).
 function goToPart(partNum) {
-    hideModalPopup();
     const idx = parseInt(partNum, 10);
     if (!Number.isNaN(idx) && idx >= 0 && idx < JAVA_COURSE_STEPS.length) {
         currentStepIndex = idx;
@@ -611,41 +612,12 @@ function formatEvalResult(evalResult) {
     return result;
 }
 
-// Ensures the shared floating mini-terminal modal element exists inside `#terminal`.
-function ensureModalElement() {
-    const terminalEl = document.getElementById('terminal');
-    if (!terminalEl) {
-        return null;
-    }
-
-    if (!modalPopupEl) {
-        modalPopupEl = document.createElement('div');
-        modalPopupEl.id = 'vim-hint-popup';
-        modalPopupEl.innerHTML = `
-            <div class="hint-term-titlebar">
-                <span class="term-dot red" id="hint-close-dot" title="Close modal"></span>
-                <span class="term-dot yellow"></span>
-                <span class="term-dot green"></span>
-                <span class="hint-term-title" id="hint-term-title">hint — Main.java</span>
-                <span class="hint-term-close" id="hint-close-label">[Esc] close</span>
-            </div>
-            <pre class="hint-term-body" id="hint-term-code"></pre>
-        `;
-        terminalEl.appendChild(modalPopupEl);
-
-        modalPopupEl.querySelector('#hint-close-dot').addEventListener('click', hideModalPopup);
-        modalPopupEl.querySelector('#hint-close-label').addEventListener('click', hideModalPopup);
-    }
-
-    return modalPopupEl;
-}
-
-// Increments the hint counter (for active course parts) and opens the mini-terminal code hint modal.
-function showHintPopup() {
+// Increments the hint counter (for active course parts) and returns `{ title, lines, highlight }` for the right vertical split buffer.
+function getHintSplitData() {
     const step     = JAVA_COURSE_STEPS[currentStepIndex];
     const hintCode = step && step.hint ? step.hint : null;
     if (!hintCode) {
-        return false;
+        return null;
     }
 
     if (step && step.partNumber >= 1) {
@@ -653,52 +625,15 @@ function showHintPopup() {
         getPartStat(currentStepIndex).hints++;
     }
 
-    const modal = ensureModalElement();
-    if (!modal) {
-        return false;
-    }
-
-    modal.querySelector('#hint-term-title').textContent = `hint — ${step.title}`;
-    const codeContainer = modal.querySelector('#hint-term-code');
-    codeContainer.innerHTML = '';
-
-    // Highlight each line of the hint using JavaHighlight if available
-    const lines = hintCode.split('\n');
-    lines.forEach((lineText, idx) => {
-        const lineDiv = document.createElement('div');
-        if (window.JavaHighlight && lineText.length > 0) {
-            const tokens = window.JavaHighlight.tokenizeLine(lineText);
-            for (const tok of tokens) {
-                if (tok.cls) {
-                    const s = document.createElement('span');
-                    s.className   = tok.cls;
-                    s.textContent = tok.text;
-                    lineDiv.appendChild(s);
-                } else {
-                    lineDiv.appendChild(document.createTextNode(tok.text));
-                }
-            }
-        } else {
-            lineDiv.textContent = lineText || (idx < lines.length - 1 ? ' ' : '');
-        }
-        codeContainer.appendChild(lineDiv);
-    });
-
-    modal.classList.add('active');
-    return true;
+    return {
+        title:     `hint — ${step.title}`,
+        lines:     hintCode.split('\n'),
+        highlight: true,
+    };
 }
 
-// Opens a compact mini-terminal score modal displaying progress across all 20 parts without scrolling.
-function showScorePopup() {
-    const modal = ensureModalElement();
-    if (!modal) {
-        return false;
-    }
-
-    modal.querySelector('#hint-term-title').textContent = 'score — java course (20 parts)';
-    const codeContainer = modal.querySelector('#hint-term-code');
-    codeContainer.innerHTML = '';
-
+// Builds `{ title, lines, highlight }` for the right vertical split buffer displaying mastery progress across all 20 parts.
+function getScoreSplitData() {
     const totalParts = JAVA_COURSE_STEPS.length - 1;
     let completedCount = 0;
     let perfectCount   = 0;
@@ -725,7 +660,7 @@ function showScorePopup() {
             const label = `P${String(pIdx).padStart(2, '0')}[${badge}]`;
             cells.push(label);
         }
-        gridRows.push('  ' + cells.join('  '));
+        gridRows.push(' ' + cells.join('  '));
     }
 
     const activeStep = JAVA_COURSE_STEPS[currentStepIndex];
@@ -733,40 +668,25 @@ function showScorePopup() {
     const isPerfect  = totalHintsUsed === 0 && totalErrors === 0;
 
     const summaryLines = [
-        '══════ Java Developer Mastery Score ══════',
+        '═════ Java Developer Mastery Score ═════',
         'Goal: 0 hints & 0 errors on all 20 parts',
-        `Current: ${activeStep.title} (Hints: ${activeStat.hints}, Errors: ${activeStat.errors})`,
+        `Part: ${activeStep.partNumber}/${totalParts} (Hints: ${activeStat.hints}, Errors: ${activeStat.errors})`,
         '',
-        'Parts (★=Perfect  ✓=Done  ▶=Active  ·=Todo):',
+        'Parts (★=Perfect ✓=Done ▶=Active ·=Todo):',
         ...gridRows,
         '',
-        '──────────────────────────────────────────',
+        '────────────────────────────────────────',
         `Completed Parts    : ${completedCount} / ${totalParts} (${perfectCount} perfect)`,
         `Total Hints Called : ${totalHintsUsed}`,
         `Total Errors       : ${totalErrors}`,
-        `Mastery Rating     : ${isPerfect ? 'PERFECT (0 hints, 0 errors)' : 'Keep practicing for 0 hints & 0 errors'}`,
+        `Rating: ${isPerfect ? 'PERFECT (0 hints, 0 errors)' : 'Keep practicing for 0/0'}`,
     ];
 
-    summaryLines.forEach((lineText) => {
-        const lineDiv = document.createElement('div');
-        lineDiv.textContent = lineText || ' ';
-        codeContainer.appendChild(lineDiv);
-    });
-
-    modal.classList.add('active');
-    return true;
-}
-
-// Hides the mini-terminal modal (hint or score) if it is currently visible.
-function hideModalPopup() {
-    if (modalPopupEl) {
-        modalPopupEl.classList.remove('active');
-    }
-}
-
-// Returns true when the mini-terminal modal (hint or score) is open on screen.
-function isHintOpen() {
-    return Boolean(modalPopupEl && modalPopupEl.classList.contains('active'));
+    return {
+        title:     'score — java (20 parts)',
+        lines:     summaryLines,
+        highlight: false,
+    };
 }
 
 // Configures the terminal for Java course mode (`?course=java`) and opens PseudoVimim.
@@ -786,7 +706,6 @@ function setupTerminal(termContext) {
             JAVA_COURSE_FILENAME,
             virtualFiles,
             (exitMsg) => {
-                hideModalPopup();
                 termShell.classList.remove('hidden');
                 if (exitMsg) {
                     printLine(exitMsg);
@@ -831,17 +750,16 @@ function setupTerminal(termContext) {
 }
 
 window.JavaCourse = {
-    filename:       JAVA_COURSE_FILENAME,
+    filename:          JAVA_COURSE_FILENAME,
+    getTotalParts,
     getInitialLines,
     isStarted,
     nextStep,
     prevStep,
     goToPart,
     formatEvalResult,
-    showHintPopup,
-    showScorePopup,
-    hideHintPopup:  hideModalPopup,
-    isHintOpen,
+    getHintSplitData,
+    getScoreSplitData,
     setupTerminal,
 };
 

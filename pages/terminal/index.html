@@ -38,12 +38,23 @@
                 </div>
             </div>
 
-            <!-- In-terminal PseudoVimim editor view -->
+            <!-- In-terminal PseudoVimim editor view (supports vertical split pane on the right for :hint and :score) -->
             <div id="vim-container">
-                <div id="vim-rows"></div>
-                <div id="vim-statusbar">
-                    <span id="vim-status-file"></span>
-                    <span id="vim-status-pos"></span>
+                <div id="vim-workspace">
+                    <div id="vim-left-pane">
+                        <div id="vim-rows"></div>
+                        <div id="vim-statusbar">
+                            <span id="vim-status-file"></span>
+                            <span id="vim-status-pos"></span>
+                        </div>
+                    </div>
+                    <div id="vim-split-pane">
+                        <div id="vim-split-rows"></div>
+                        <div id="vim-split-statusbar">
+                            <span id="vim-split-status-file"></span>
+                            <span id="vim-split-status-pos">[RO]</span>
+                        </div>
+                    </div>
                 </div>
                 <div id="vim-cmdline"></div>
             </div>
@@ -54,11 +65,14 @@
     <script src="runners/pyodide-runner.js"></script>
     <script src="runners/casm-runner.js"></script>
     <script src="runners/java-runner.js"></script>
+    <script src="runners/odin-runner.js"></script>
     <script src="highlighters/python-highlight.js"></script>
     <script src="highlighters/c-highlight.js"></script>
     <script src="highlighters/asm-highlight.js"></script>
     <script src="highlighters/java-highlight.js"></script>
+    <script src="highlighters/odin-highlight.js"></script>
     <script src="courses/java/java-course.js"></script>
+    <script src="courses/odin/odin-course.js"></script>
     <script src="pseudovimim/pseudovimim.js"></script>
     <script src="terminal.js"></script>
 </body>
