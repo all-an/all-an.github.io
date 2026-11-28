@@ -44,28 +44,33 @@ const LANGUAGE_BREAKDOWN = [
 
 // Category metadata: human-readable section title, short badge label, and CSS class.
 const CATEGORIES = {
+  apps: {
+    title: '1. Desktop & Android Apps (Java / Python)',
+    badge: 'Desktop & Mobile',
+    cssClass: 'cat-apps',
+  },
   backend: {
-    title: '1. Full-Stack, Backend & Distributed Systems (Java / Go / D)',
+    title: '2. Full-Stack, Backend & Distributed Systems (Java / Go / D)',
     badge: 'Backend & Distributed',
     cssClass: 'cat-backend',
   },
   crypto: {
-    title: '2. Cryptocurrency & Nano (XNO) Ecosystem (Zig / Go / Java)',
+    title: '3. Cryptocurrency & Nano (XNO) Ecosystem (Zig / Go / Java)',
     badge: 'Crypto & Nano',
     cssClass: 'cat-crypto',
   },
   systems: {
-    title: '3. Systems, Editors, Games & Polyglot Explorations',
+    title: '4. Systems, Editors, Games & Polyglot Explorations',
     badge: 'Systems & Games',
     cssClass: 'cat-systems',
   },
   python: {
-    title: '4. Python, Automation & AI',
+    title: '5. Python, Automation & AI',
     badge: 'Python & AI',
     cssClass: 'cat-python',
   },
   profile: {
-    title: '5. Profile & Personal Site',
+    title: '6. Profile & Personal Site',
     badge: 'Profile & Web',
     cssClass: 'cat-profile',
   },
@@ -73,6 +78,32 @@ const CATEGORIES = {
 
 // Notable & recently updated public repositories, grouped by category key.
 const PROJECTS = [
+  // 1. Desktop & Android Apps
+  {
+    name: 'runorwalk',
+    cat: 'apps',
+    lang: 'Java',
+    stack: ['Java', 'Android', 'GPS', 'Zone 2 Pace'],
+    desc: 'Super simple Android walk/run tracker using only GPS (no map): distance, time, pace and Zone 2 amount, with a zero-dependency, unit-tested core.',
+    url: 'https://github.com/all-an/runorwalk',
+  },
+  {
+    name: 'personalfinance',
+    cat: 'apps',
+    lang: 'Java',
+    stack: ['Java', 'Swing', 'SQLite', 'JUnit 5'],
+    desc: 'Local Java Swing app for personal finance: daily expenses, income, savings and recurring bills in SQLite, with a built-in SQL editor.',
+    url: 'https://github.com/all-an/personalfinance',
+  },
+  {
+    name: 'work-time-sheet',
+    cat: 'apps',
+    lang: 'Python',
+    stack: ['Python', 'Tkinter', 'SQLite'],
+    desc: 'Desktop work time sheet with SQLite: daily entries, projections, and vacation or holiday days ignored in forecasts.',
+    url: 'https://github.com/all-an/work-time-sheet',
+  },
+
   // 1. Full-Stack, Backend & Distributed Systems
   {
     name: 'swe-quizzes',

@@ -187,6 +187,7 @@ select {
 
 /* category pill badges — same palette as courses/java.css and springboot.html */
 .cat { display: inline-block; font-size: 13px; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+.cat-apps    { background: #04342C; color: #9FE1CB; }
 .cat-backend { background: #26215C; color: #CECBF6; }
 .cat-crypto  { background: #412402; color: #FAC775; }
 .cat-systems { background: #042C53; color: #B5D4F4; }
