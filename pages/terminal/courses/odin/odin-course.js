@@ -48,10 +48,12 @@ const ODIN_COURSE_STEPS = [
         title:      'Introduction',
         lines: [
             '// welcome to learning the odin programming language (40 parts)',
-            '// commands: :next (next) | :prev (prev) | :part <1-40> | :vimst (vim guide)',
-            '//           :hint (right split hint) | :score (right split score)',
+            '// commands: :next (next) | :prev (prev) | :part <1-40> | :restart (reset)',
+            '//           :hint (right split hint) | :score (right split score) | :vimst',
             '// split focus: press Tab (or Ctrl+W) in NORMAL mode to focus right split',
             '//              and scroll with j / k / gg / G, or :q to close split',
+            '// terminal size: press + / - in NORMAL mode (or Ctrl++ / Ctrl+- / titlebar)',
+            '// font size:     :font <8-36> (e.g. :font 14) | :font show | :font reset',
         ],
         hint: '// Type :next and press Enter to begin Part 1 (Hello Odin).\n// Type :vimst at any time to view PseudoVimim keybindings.',
     },
@@ -1144,6 +1146,21 @@ function goToPart(partNum) {
     };
 }
 
+// Restarts the entire Odin course from Part 0 and resets all progress, hints, and error counters.
+function restartCourse() {
+    currentStepIndex = 0;
+    courseStarted    = true;
+    totalHintsUsed   = 0;
+    totalErrors      = 0;
+    for (const key of Object.keys(partStats)) {
+        delete partStats[key];
+    }
+    return {
+        advanced: true,
+        lines:    [...ODIN_COURSE_STEPS[0].lines],
+    };
+}
+
 // Formats or validates a Ctrl+E evaluation result and updates error/completion counters for `:score`.
 function formatEvalResult(evalResult) {
     if (!evalResult) {
@@ -1283,11 +1300,13 @@ function setupTerminal(termContext) {
         );
     }
 
-    // In the Odin course terminal, `help` lists only `learn odin`
+    // In the Odin course terminal, `help` lists `learn odin` and resize shortcuts
     commands.help = function () {
         return [
             'Available commands:',
             '  learn odin        Return to the PseudoVimim Odin course',
+            '  + / -             Increase or reduce terminal & font size (or Ctrl++ / Ctrl+-)',
+            '  :font <8-36>      Set font size in px (e.g. :font 14) or :font show / :font reset',
             '',
         ];
     };
@@ -1324,6 +1343,7 @@ window.OdinCourse = {
     nextStep,
     prevStep,
     goToPart,
+    restartCourse,
     formatEvalResult,
     getHintSplitData,
     getScoreSplitData,

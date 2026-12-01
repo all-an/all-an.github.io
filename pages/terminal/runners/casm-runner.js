@@ -10,40 +10,233 @@ const ASM_STACK_BASE      = 65536;
 const ASM_WORD_BYTES      = 8;
 
 // ══════════════════════════════════════════════════════════════════════════════
-// PART 1 — C LANGUAGE INTERPRETER
+// PART 1 — C LANGUAGE INTERPRETER (WITH POINTERS, STRUCTS, HEAP & INLINE ASM)
 // ══════════════════════════════════════════════════════════════════════════════
 
-// C type keywords recognized by the declaration and cast parser
+// C type and qualifier keywords recognized by the declaration and cast parser
 const C_TYPE_KEYWORDS = new Set([
-    'int', 'long', 'short', 'char', 'float', 'double', 'void', 'bool', 'unsigned', 'signed', 'size_t', 'const',
+    'int', 'long', 'short', 'char', 'float', 'double', 'void', 'bool', '_Bool',
+    'unsigned', 'signed', 'size_t', 'ssize_t', 'ptrdiff_t', 'uintptr_t', 'intptr_t',
+    'int8_t', 'uint8_t', 'int16_t', 'uint16_t', 'int32_t', 'uint32_t', 'int64_t', 'uint64_t',
+    'const', 'volatile', 'static', 'extern', 'register', 'inline', 'restrict',
 ]);
 
-// Strips comments and applies simple `#define NAME VALUE` macros while keeping line counts intact.
+const C_QUALIFIER_KEYWORDS = new Set([
+    'const', 'volatile', 'static', 'extern', 'register', 'inline', 'restrict',
+]);
+
+const C_BUILTINS_CONST = {
+    INT_MAX:    2147483647,
+    INT_MIN:    -2147483648,
+    INT32_MAX:  2147483647,
+    INT32_MIN:  -2147483648,
+    UINT_MAX:   4294967295,
+    UINT32_MAX: 4294967295,
+    SHRT_MAX:   32767,
+    SHRT_MIN:   -32768,
+    UCHAR_MAX:  255,
+    CHAR_BIT:   8,
+    EOF:        -1,
+};
+
+// Strips comments and applies `#define` object/function-like macros & `#ifdef`/`#ifndef` blocks while keeping line counts intact.
 function preprocessCCode(rawSource) {
-    const macros = {};
+    const objMacros = {};
+    const fnMacros  = {};
 
     // Remove multi-line /* ... */ comments while preserving newlines inside them
-    let cleaned = rawSource.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
-
+    const cleaned = rawSource.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
     const lines = cleaned.split('\n');
+    const condStack = [];
+
+    function isActive() {
+        return condStack.every((frame) => frame.active);
+    }
+
+    // Strip single-line // comments without touching string or char literals
+    function stripLineComment(line) {
+        let inStr = false;
+        let quote = '';
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (inStr) {
+                if (ch === '\\') { i++; continue; }
+                if (ch === quote) inStr = false;
+            } else if (ch === '"' || ch === '\'') {
+                inStr = true;
+                quote = ch;
+            } else if (ch === '/' && line[i + 1] === '/') {
+                return line.slice(0, i);
+            }
+        }
+        return line;
+    }
+
+    // Expand function-like macro invocations `NAME(a, b)` respecting nested parens
+    function expandFnMacros(text) {
+        let out = text;
+        for (let pass = 0; pass < 4; pass++) {
+            let changed = false;
+            for (const [name, def] of Object.entries(fnMacros)) {
+                const re = new RegExp(`\\b${name}\\s*\\(`, 'g');
+                let match;
+                while ((match = re.exec(out)) !== null) {
+                    const startIdx = match.index;
+                    let idx = re.lastIndex;
+                    let depth = 1;
+                    let argBuf = '';
+                    const args = [];
+                    let inQ = false;
+                    let qCh = '';
+                    while (idx < out.length && depth > 0) {
+                        const ch = out[idx];
+                        if (inQ) {
+                            argBuf += ch;
+                            if (ch === '\\' && idx + 1 < out.length) {
+                                argBuf += out[++idx];
+                            } else if (ch === qCh) {
+                                inQ = false;
+                            }
+                        } else if (ch === '"' || ch === '\'') {
+                            inQ = true;
+                            qCh = ch;
+                            argBuf += ch;
+                        } else if (ch === '(') {
+                            depth++;
+                            argBuf += ch;
+                        } else if (ch === ')') {
+                            depth--;
+                            if (depth === 0) {
+                                if (argBuf.trim() !== '' || args.length > 0) {
+                                    args.push(argBuf.trim());
+                                }
+                            } else {
+                                argBuf += ch;
+                            }
+                        } else if (ch === ',' && depth === 1) {
+                            args.push(argBuf.trim());
+                            argBuf = '';
+                        } else {
+                            argBuf += ch;
+                        }
+                        idx++;
+                    }
+                    if (depth === 0) {
+                        let body = def.body;
+                        def.params.forEach((p, pIdx) => {
+                            const val = args[pIdx] ?? '';
+                            body = body.replace(new RegExp(`\\b${p}\\b`, 'g'), val);
+                        });
+                        out = out.slice(0, startIdx) + body + out.slice(idx);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+            if (!changed) break;
+        }
+        return out;
+    }
+
+    // Expand object-like macros outside string literals (iterating to resolve nested macros)
+    function expandObjMacros(text) {
+        const names = Object.keys(objMacros);
+        if (names.length === 0) return text;
+        let current = text;
+        for (let pass = 0; pass < 6; pass++) {
+            let result = '';
+            let changed = false;
+            let i = 0;
+            while (i < current.length) {
+                const ch = current[i];
+                if (ch === '"' || ch === '\'') {
+                    const q = ch;
+                    let end = i + 1;
+                    while (end < current.length) {
+                        if (current[end] === '\\') { end += 2; continue; }
+                        if (current[end] === q) { end++; break; }
+                        end++;
+                    }
+                    result += current.slice(i, end);
+                    i = end;
+                } else if (/[A-Za-z_]/.test(ch)) {
+                    let end = i + 1;
+                    while (end < current.length && /\w/.test(current[end])) end++;
+                    const word = current.slice(i, end);
+                    if (Object.prototype.hasOwnProperty.call(objMacros, word)) {
+                        result += objMacros[word];
+                        changed = true;
+                    } else {
+                        result += word;
+                    }
+                    i = end;
+                } else {
+                    result += ch;
+                    i++;
+                }
+            }
+            current = result;
+            if (!changed) break;
+        }
+        return current;
+    }
+
     const processedLines = lines.map((line) => {
-        // Strip single-line // comments
-        const commentIdx = line.indexOf('//');
-        const noComment  = commentIdx !== -1 ? line.slice(0, commentIdx) : line;
-        const trimmed    = noComment.trim();
+        const noComment = stripLineComment(line);
+        const trimmed   = noComment.trim();
 
         if (trimmed.startsWith('#')) {
-            const defMatch = trimmed.match(/^#\s*define\s+([A-Za-z_]\w*)\s+(.+)$/);
+            const ifdefMatch = trimmed.match(/^#\s*ifdef\s+([A-Za-z_]\w*)/);
+            if (ifdefMatch) {
+                const defined = Object.prototype.hasOwnProperty.call(objMacros, ifdefMatch[1])
+                    || Object.prototype.hasOwnProperty.call(fnMacros, ifdefMatch[1]);
+                condStack.push({ active: isActive() && defined, seenTrue: defined });
+                return '';
+            }
+            const ifndefMatch = trimmed.match(/^#\s*ifndef\s+([A-Za-z_]\w*)/);
+            if (ifndefMatch) {
+                const defined = Object.prototype.hasOwnProperty.call(objMacros, ifndefMatch[1])
+                    || Object.prototype.hasOwnProperty.call(fnMacros, ifndefMatch[1]);
+                condStack.push({ active: isActive() && !defined, seenTrue: !defined });
+                return '';
+            }
+            if (/^#\s*else\b/.test(trimmed)) {
+                if (condStack.length > 0) {
+                    const top = condStack[condStack.length - 1];
+                    const parentActive = condStack.slice(0, -1).every((f) => f.active);
+                    top.active = parentActive && !top.seenTrue;
+                    top.seenTrue = true;
+                }
+                return '';
+            }
+            if (/^#\s*endif\b/.test(trimmed)) {
+                condStack.pop();
+                return '';
+            }
+            if (!isActive()) return '';
+
+            const undefMatch = trimmed.match(/^#\s*undef\s+([A-Za-z_]\w*)/);
+            if (undefMatch) {
+                delete objMacros[undefMatch[1]];
+                delete fnMacros[undefMatch[1]];
+                return '';
+            }
+            const fnMatch = trimmed.match(/^#\s*define\s+([A-Za-z_]\w*)\(([^)]*)\)\s*(.*)$/);
+            if (fnMatch) {
+                const params = fnMatch[2].trim() ? fnMatch[2].split(',').map((s) => s.trim()) : [];
+                fnMacros[fnMatch[1]] = { params, body: fnMatch[3].trim() };
+                return '';
+            }
+            const defMatch = trimmed.match(/^#\s*define\s+([A-Za-z_]\w*)(?:\s+(.*))?$/);
             if (defMatch) {
-                macros[defMatch[1]] = defMatch[2].trim();
+                objMacros[defMatch[1]] = (defMatch[2] ?? '1').trim();
             }
             return '';
         }
 
-        let expanded = noComment;
-        for (const [name, replacement] of Object.entries(macros)) {
-            expanded = expanded.replace(new RegExp(`\\b${name}\\b`, 'g'), replacement);
-        }
+        if (!isActive()) return '';
+        let expanded = expandFnMacros(noComment);
+        expanded = expandObjMacros(expanded);
         return expanded;
     });
 
@@ -74,7 +267,7 @@ function tokenizeC(source) {
             continue;
         }
 
-        // String literal "..."
+        // String literal "..." (adjacent string literals are merged automatically in parser or here)
         if (ch === '"') {
             let str = '';
             i++;
@@ -85,9 +278,12 @@ function tokenizeC(source) {
                     else if (esc === 't') str += '\t';
                     else if (esc === 'r') str += '\r';
                     else if (esc === '0') str += '\0';
+                    else if (esc === '\\') str += '\\';
+                    else if (esc === '"') str += '"';
                     else str += esc;
                     i += 2;
                 } else {
+                    if (source[i] === '\n') line++;
                     str += source[i++];
                 }
             }
@@ -104,6 +300,7 @@ function tokenizeC(source) {
                 const esc = source[i + 1];
                 if (esc === 'n') charVal = 10;
                 else if (esc === 't') charVal = 9;
+                else if (esc === 'r') charVal = 13;
                 else if (esc === '0') charVal = 0;
                 else charVal = esc.charCodeAt(0);
                 i += 2;
@@ -111,11 +308,11 @@ function tokenizeC(source) {
                 charVal = source.charCodeAt(i++);
             }
             if (source[i] === '\'') i++;
-            tokens.push({ type: 'NUMBER', value: charVal, line });
+            tokens.push({ type: 'NUMBER', value: charVal, isChar: true, line });
             continue;
         }
 
-        // Numeric literal (hexadecimal 0x... or decimal/float)
+        // Numeric literal (hexadecimal 0x..., binary 0b..., or decimal/float)
         if (/\d/.test(ch)) {
             let numStr = '';
             if (ch === '0' && (source[i + 1] === 'x' || source[i + 1] === 'X')) {
@@ -124,18 +321,42 @@ function tokenizeC(source) {
                 while (i < source.length && /[0-9a-fA-F]/.test(source[i])) {
                     numStr += source[i++];
                 }
-                tokens.push({ type: 'NUMBER', value: parseInt(numStr, 16), line });
+                let unsigned = false;
+                while (i < source.length && /[uUlL]/.test(source[i])) {
+                    if (source[i] === 'u' || source[i] === 'U') unsigned = true;
+                    i++;
+                }
+                tokens.push({ type: 'NUMBER', value: parseInt(numStr, 16), unsigned, line });
+            } else if (ch === '0' && (source[i + 1] === 'b' || source[i + 1] === 'B')) {
+                i += 2;
+                while (i < source.length && /[01]/.test(source[i])) {
+                    numStr += source[i++];
+                }
+                while (i < source.length && /[uUlL]/.test(source[i])) i++;
+                tokens.push({ type: 'NUMBER', value: parseInt(numStr || '0', 2), line });
             } else {
                 let isFloat = false;
-                while (i < source.length && (/\d/.test(source[i]) || source[i] === '.')) {
+                while (i < source.length && (/\d/.test(source[i]) || (source[i] === '.' && /\d/.test(source[i + 1] || '')))) {
                     if (source[i] === '.') isFloat = true;
                     numStr += source[i++];
                 }
-                // Skip optional C numeric suffixes such as L, U, f
-                while (i < source.length && /[uUlLfF]/.test(source[i])) i++;
+                if (source[i] === 'e' || source[i] === 'E') {
+                    isFloat = true;
+                    numStr += source[i++];
+                    if (source[i] === '+' || source[i] === '-') numStr += source[i++];
+                    while (i < source.length && /\d/.test(source[i])) numStr += source[i++];
+                }
+                let unsigned = false;
+                while (i < source.length && /[uUlLfF]/.test(source[i])) {
+                    if (source[i] === 'u' || source[i] === 'U') unsigned = true;
+                    if (source[i] === 'f' || source[i] === 'F') isFloat = true;
+                    i++;
+                }
                 tokens.push({
                     type:  'NUMBER',
                     value: isFloat ? parseFloat(numStr) : parseInt(numStr, 10),
+                    isFloat,
+                    unsigned,
                     line,
                 });
             }
@@ -169,9 +390,13 @@ function tokenizeC(source) {
     return tokens;
 }
 
-// Parses a C token stream into an AST containing function definitions and top-level statements.
+// Parses a C token stream into an AST containing structs, unions, enums, typedefs, functions, and top-level statements.
 function parseCProgram(tokens) {
     let pos = 0;
+
+    const structs    = {}; // name -> { kind: 'struct'|'union', fields: [{ name, type, arraySize }] }
+    const typedefs   = {}; // alias -> { targetType, structName?, isFnPtr? }
+    const enumConsts = {}; // CONST_NAME -> integer value
 
     function peek(offset = 0) {
         return tokens[Math.min(pos + offset, tokens.length - 1)];
@@ -189,6 +414,14 @@ function parseCProgram(tokens) {
         return false;
     }
 
+    function matchIdent(val) {
+        if (peek().type === 'IDENT' && peek().value === val) {
+            pos++;
+            return true;
+        }
+        return false;
+    }
+
     function expectOp(val) {
         const tok = peek();
         if (tok.type !== 'OP' || tok.value !== val) {
@@ -197,22 +430,272 @@ function parseCProgram(tokens) {
         return next();
     }
 
-    // Checks whether the current token starts a C type specifier (e.g. `int`, `unsigned long`, `char *`).
-    function isTypeStart() {
-        const tok = peek();
-        return tok.type === 'IDENT' && C_TYPE_KEYWORDS.has(tok.value);
+    // Checks whether the token at `offset` starts a C type specifier.
+    function isTypeStart(offset = 0) {
+        const tok = peek(offset);
+        if (tok.type !== 'IDENT') return false;
+        if (C_TYPE_KEYWORDS.has(tok.value)) return true;
+        if (tok.value === 'struct' || tok.value === 'union' || tok.value === 'enum') return true;
+        if (Object.prototype.hasOwnProperty.call(typedefs, tok.value)) return true;
+        return false;
     }
 
-    // Consumes a full C type specifier including modifiers (`unsigned long int`) and pointer stars (`*`).
+    // Parses `{ field1; field2; }` of a struct or union definition.
+    function parseStructFields(tagName, kind) {
+        expectOp('{');
+        const fields = [];
+        while (!matchOp('}') && peek().type !== 'EOF') {
+            const fieldBase = parseTypeSpecifier();
+            // Function pointer field: `int (*fn)(int, int);`
+            if (peek().type === 'OP' && peek().value === '(' && peek(1).type === 'OP' && peek(1).value === '*') {
+                expectOp('(');
+                expectOp('*');
+                const fnName = next().value;
+                expectOp(')');
+                expectOp('(');
+                let depth = 1;
+                while (depth > 0 && peek().type !== 'EOF') {
+                    if (peek().value === '(') depth++;
+                    else if (peek().value === ')') depth--;
+                    next();
+                }
+                expectOp(';');
+                fields.push({ name: fnName, type: fieldBase + ' (*)', arraySize: null, isFnPtr: true });
+                continue;
+            }
+            do {
+                let ptrs = '';
+                while (matchOp('*')) {
+                    ptrs += ' *';
+                    while (peek().type === 'IDENT' && C_QUALIFIER_KEYWORDS.has(peek().value)) next();
+                }
+                const fName = next().value;
+                let arraySize = null;
+                if (matchOp('[')) {
+                    if (!matchOp(']')) {
+                        arraySize = parseExpression();
+                        expectOp(']');
+                    }
+                }
+                fields.push({ name: fName, type: (fieldBase + ptrs).trim(), arraySize });
+            } while (matchOp(','));
+            expectOp(';');
+        }
+        const def = { kind, name: tagName, fields };
+        if (tagName) structs[tagName] = def;
+        return def;
+    }
+
+    // Parses an `enum [Name] { A, B = 5, C }` definition and populates `enumConsts`.
+    function parseEnumBody(tagName) {
+        expectOp('{');
+        let nextVal = 0;
+        while (!matchOp('}') && peek().type !== 'EOF') {
+            const nameTok = next();
+            if (nameTok.type !== 'IDENT') break;
+            if (matchOp('=')) {
+                let sign = 1;
+                if (matchOp('-')) sign = -1;
+                const vTok = next();
+                if (vTok.type === 'NUMBER') {
+                    nextVal = sign * vTok.value;
+                } else if (vTok.type === 'IDENT' && enumConsts[vTok.value] !== undefined) {
+                    nextVal = sign * enumConsts[vTok.value];
+                }
+            }
+            enumConsts[nameTok.value] = nextVal++;
+            matchOp(',');
+        }
+        return tagName || 'enum';
+    }
+
+    // Consumes a full C type specifier including qualifiers, struct/union/enum, typedef names, and pointer stars (`*`).
     function parseTypeSpecifier() {
         const parts = [];
-        while (isTypeStart()) {
-            parts.push(next().value);
+        let hasBase = false;
+
+        while (peek().type === 'IDENT') {
+            const val = peek().value;
+            if (C_QUALIFIER_KEYWORDS.has(val)) {
+                parts.push(next().value);
+                continue;
+            }
+            if (val === 'struct' || val === 'union') {
+                const kind = next().value;
+                let tagName = '';
+                if (peek().type === 'IDENT') {
+                    tagName = next().value;
+                }
+                if (peek().type === 'OP' && peek().value === '{') {
+                    const anonName = tagName || `__anon_${kind}_${Object.keys(structs).length}`;
+                    parseStructFields(anonName, kind);
+                    tagName = anonName;
+                }
+                parts.push(`${kind} ${tagName}`);
+                hasBase = true;
+                break;
+            }
+            if (val === 'enum') {
+                next();
+                let tagName = '';
+                if (peek().type === 'IDENT') {
+                    tagName = next().value;
+                }
+                if (peek().type === 'OP' && peek().value === '{') {
+                    parseEnumBody(tagName);
+                }
+                parts.push('int');
+                hasBase = true;
+                break;
+            }
+            if (C_TYPE_KEYWORDS.has(val)) {
+                parts.push(next().value);
+                hasBase = true;
+                continue;
+            }
+            if (!hasBase && Object.prototype.hasOwnProperty.call(typedefs, val)) {
+                parts.push(next().value);
+                hasBase = true;
+                break;
+            }
+            break;
         }
-        while (matchOp('*')) {
-            parts.push('*');
+
+        while (true) {
+            if (matchOp('*')) {
+                parts.push('*');
+                while (peek().type === 'IDENT' && C_QUALIFIER_KEYWORDS.has(peek().value)) {
+                    parts.push(next().value);
+                }
+            } else {
+                break;
+            }
         }
         return parts.join(' ');
+    }
+
+    // Parses a `typedef ...;` declaration and registers the alias in `typedefs`.
+    function parseTypedef() {
+        const line = peek().line;
+        next(); // consume 'typedef'
+        const baseType = parseTypeSpecifier();
+
+        // Function pointer typedef: `typedef int (*BinOp)(int, int);`
+        if (peek().type === 'OP' && peek().value === '(' && peek(1).type === 'OP' && peek(1).value === '*') {
+            expectOp('(');
+            expectOp('*');
+            const alias = next().value;
+            expectOp(')');
+            expectOp('(');
+            let depth = 1;
+            while (depth > 0 && peek().type !== 'EOF') {
+                if (peek().value === '(') depth++;
+                else if (peek().value === ')') depth--;
+                next();
+            }
+            expectOp(';');
+            typedefs[alias] = { targetType: baseType + ' (*)', isFnPtr: true };
+            return { kind: 'Empty', line };
+        }
+
+        let ptrs = '';
+        while (matchOp('*')) ptrs += ' *';
+        const aliasTok = next();
+        if (aliasTok.type !== 'IDENT') {
+            throw new Error(`Line ${aliasTok.line}: Expected typedef alias name`);
+        }
+        expectOp(';');
+        const resolved = (baseType + ptrs).trim();
+        typedefs[aliasTok.value] = { targetType: resolved };
+        return { kind: 'Empty', line };
+    }
+
+    // Parses GCC/Clang inline assembly: `asm [volatile] ( "template" [ : outputs [ : inputs [ : clobbers ] ] ] );`
+    function parseInlineAsm() {
+        const line = peek().line;
+        next(); // consume asm / __asm / __asm__
+        if (peek().type === 'IDENT' && (peek().value === 'volatile' || peek().value === '__volatile__')) {
+            next();
+        }
+        expectOp('(');
+
+        // Concatenate adjacent string literals for the template
+        let template = '';
+        while (peek().type === 'STRING') {
+            template += next().value;
+        }
+
+        const outputs  = [];
+        const inputs   = [];
+        const clobbers = [];
+
+        function parseOperandList(targetArr) {
+            if (peek().type === 'OP' && (peek().value === ':' || peek().value === ')')) return;
+            do {
+                let symName = null;
+                if (matchOp('[')) {
+                    symName = next().value;
+                    expectOp(']');
+                }
+                const constraintTok = next();
+                if (constraintTok.type !== 'STRING') {
+                    throw new Error(`Line ${constraintTok.line}: Expected inline asm constraint string`);
+                }
+                expectOp('(');
+                const expr = parseExpression();
+                expectOp(')');
+                targetArr.push({ symName, constraint: constraintTok.value, expr });
+            } while (matchOp(','));
+        }
+
+        if (matchOp(':')) {
+            parseOperandList(outputs);
+            if (matchOp(':')) {
+                parseOperandList(inputs);
+                if (matchOp(':')) {
+                    if (peek().type !== 'OP' || peek().value !== ')') {
+                        do {
+                            if (peek().type === 'STRING') {
+                                clobbers.push(next().value);
+                            }
+                        } while (matchOp(','));
+                    }
+                }
+            }
+        }
+        expectOp(')');
+        matchOp(';');
+        return { kind: 'InlineAsm', template, outputs, inputs, clobbers, line };
+    }
+
+    // Parses a `{ ... }` initializer list supporting positional and designated `.field = val` entries.
+    function parseInitializerList() {
+        const line = peek().line;
+        expectOp('{');
+        const items = [];
+        const named = {};
+        let hasNamed = false;
+        if (!matchOp('}')) {
+            do {
+                if (peek().type === 'OP' && peek().value === '}') break; // trailing comma
+                if (matchOp('.')) {
+                    hasNamed = true;
+                    const fieldName = next().value;
+                    expectOp('=');
+                    const val = peek().type === 'OP' && peek().value === '{'
+                        ? parseInitializerList()
+                        : parseAssignment();
+                    named[fieldName] = val;
+                } else {
+                    const val = peek().type === 'OP' && peek().value === '{'
+                        ? parseInitializerList()
+                        : parseAssignment();
+                    items.push(val);
+                }
+            } while (matchOp(','));
+            expectOp('}');
+        }
+        return { kind: 'InitList', items, named, hasNamed, line };
     }
 
     // Parses a block `{ ... }` or a single statement into an AST node.
@@ -227,6 +710,14 @@ function parseCProgram(tokens) {
             return { kind: 'Block', body, line: tok.line };
         }
 
+        if (tok.type === 'IDENT' && (tok.value === 'asm' || tok.value === '__asm' || tok.value === '__asm__')) {
+            return parseInlineAsm();
+        }
+
+        if (tok.type === 'IDENT' && tok.value === 'typedef') {
+            return parseTypedef();
+        }
+
         if (tok.type === 'IDENT' && tok.value === 'if') {
             next();
             expectOp('(');
@@ -239,6 +730,44 @@ function parseCProgram(tokens) {
                 elseBranch = parseStatement();
             }
             return { kind: 'If', cond, thenBranch, elseBranch, line: tok.line };
+        }
+
+        if (tok.type === 'IDENT' && tok.value === 'switch') {
+            next();
+            expectOp('(');
+            const disc = parseExpression();
+            expectOp(')');
+            expectOp('{');
+            const cases = [];
+            while (!matchOp('}') && peek().type !== 'EOF') {
+                if (matchIdent('case')) {
+                    const testExpr = parseExpression();
+                    expectOp(':');
+                    const stmts = [];
+                    while (
+                        peek().type !== 'EOF' &&
+                        !(peek().type === 'OP' && peek().value === '}') &&
+                        !(peek().type === 'IDENT' && (peek().value === 'case' || peek().value === 'default'))
+                    ) {
+                        stmts.push(parseStatement());
+                    }
+                    cases.push({ isDefault: false, testExpr, stmts });
+                } else if (matchIdent('default')) {
+                    expectOp(':');
+                    const stmts = [];
+                    while (
+                        peek().type !== 'EOF' &&
+                        !(peek().type === 'OP' && peek().value === '}') &&
+                        !(peek().type === 'IDENT' && (peek().value === 'case' || peek().value === 'default'))
+                    ) {
+                        stmts.push(parseStatement());
+                    }
+                    cases.push({ isDefault: true, testExpr: null, stmts });
+                } else {
+                    next();
+                }
+            }
+            return { kind: 'Switch', disc, cases, line: tok.line };
         }
 
         if (tok.type === 'IDENT' && tok.value === 'while') {
@@ -310,21 +839,63 @@ function parseCProgram(tokens) {
         return { kind: 'ExprStmt', expr, line: tok.line };
     }
 
-    // Parses one or more comma-separated variable declarations (`int a = 1, b[5] = {1, 2};`).
+    // Parses one or more comma-separated variable declarations (`int a = 1, *p = &a, b[5] = {1, 2};`).
     function parseVarDeclaration() {
         const line     = peek().line;
         const baseType = parseTypeSpecifier();
-        const decls    = [];
+        const isStatic = /\bstatic\b/.test(baseType);
 
+        // Bare `struct Foo { ... };` or `enum Bar { ... };` with no variable declarators
+        if (matchOp(';')) {
+            return { kind: 'Empty', line };
+        }
+
+        // Function pointer variable declaration: `int (*op)(int, int) = add;`
+        if (peek().type === 'OP' && peek().value === '(' && peek(1).type === 'OP' && peek(1).value === '*') {
+            expectOp('(');
+            expectOp('*');
+            const fnVarName = next().value;
+            expectOp(')');
+            expectOp('(');
+            let depth = 1;
+            while (depth > 0 && peek().type !== 'EOF') {
+                if (peek().value === '(') depth++;
+                else if (peek().value === ')') depth--;
+                next();
+            }
+            let init = null;
+            if (matchOp('=')) {
+                init = parseAssignment();
+            }
+            expectOp(';');
+            return {
+                kind: 'VarDecl',
+                isStatic,
+                decls: [{ name: fnVarName, baseType: baseType + ' (*)', isPointer: true, isFnPtr: true, arraySize: null, init }],
+                line,
+            };
+        }
+
+        const baseNoStars = baseType.replace(/\s*\*\s*/g, ' ').replace(/\s+/g, ' ').trim();
+        const initialStars = (baseType.match(/\*/g) || []).length;
+        const decls = [];
+
+        let declIdx = 0;
         do {
-            while (matchOp('*')) { /* pointer declarator */ }
+            let extraStars = 0;
+            while (matchOp('*')) {
+                extraStars++;
+                while (peek().type === 'IDENT' && C_QUALIFIER_KEYWORDS.has(peek().value)) next();
+            }
             const nameTok = next();
             if (nameTok.type !== 'IDENT') {
-                throw new Error(`Line ${nameTok.line}: Expected variable name`);
+                throw new Error(`Line ${nameTok.line}: Expected variable name, found '${nameTok.value || nameTok.type}'`);
             }
 
             let arraySize = null;
+            let isArray   = false;
             if (matchOp('[')) {
+                isArray = true;
                 if (!matchOp(']')) {
                     arraySize = parseExpression();
                     expectOp(']');
@@ -333,30 +904,37 @@ function parseCProgram(tokens) {
 
             let init = null;
             if (matchOp('=')) {
-                if (matchOp('{')) {
-                    const items = [];
-                    if (!matchOp('}')) {
-                        do {
-                            items.push(parseExpression());
-                        } while (matchOp(','));
-                        expectOp('}');
-                    }
-                    init = { kind: 'ArrayInit', items, line };
+                if (peek().type === 'OP' && peek().value === '{') {
+                    init = parseInitializerList();
                 } else {
-                    init = parseExpression();
+                    init = parseAssignment();
                 }
             }
 
-            decls.push({ name: nameTok.value, baseType, arraySize, init });
+            const totalStars = (declIdx === 0 ? initialStars : 0) + extraStars;
+            const fullType = totalStars > 0 ? `${baseNoStars} ${'*'.repeat(totalStars)}` : baseNoStars;
+            decls.push({
+                name:      nameTok.value,
+                baseType:  fullType,
+                isPointer: totalStars > 0,
+                isArray,
+                arraySize,
+                init,
+            });
+            declIdx++;
         } while (matchOp(','));
 
         expectOp(';');
-        return { kind: 'VarDecl', decls, line };
+        return { kind: 'VarDecl', isStatic, decls, line };
     }
 
     // Precedence climbing expression parsers
     function parseExpression() {
-        return parseAssignment();
+        let expr = parseAssignment();
+        while (matchOp(',')) {
+            expr = { kind: 'Comma', left: expr, right: parseAssignment(), line: expr.line };
+        }
+        return expr;
     }
 
     function parseAssignment() {
@@ -467,6 +1045,30 @@ function parseCProgram(tokens) {
         return left;
     }
 
+    function sizeofType(typeStr) {
+        const clean = typeStr.replace(/\b(const|volatile|static|extern|signed|unsigned)\b/g, '').replace(/\s+/g, ' ').trim();
+        if (clean.includes('*')) return 8;
+        if (typedefs[clean]) return sizeofType(typedefs[clean].targetType);
+        if (clean.startsWith('struct ') || clean.startsWith('union ')) {
+            const tag = clean.split(/\s+/)[1];
+            const def = structs[tag];
+            if (def) {
+                if (def.kind === 'union') {
+                    return Math.max(4, ...def.fields.map((f) => sizeofType(f.type)));
+                }
+                return def.fields.reduce((acc, f) => acc + sizeofType(f.type), 0);
+            }
+        }
+        const sizeMap = {
+            char: 1, bool: 1, _Bool: 1, int8_t: 1, uint8_t: 1,
+            short: 2, int16_t: 2, uint16_t: 2,
+            int: 4, float: 4, int32_t: 4, uint32_t: 4,
+            long: 8, 'long long': 8, 'long int': 8, double: 8,
+            int64_t: 8, uint64_t: 8, size_t: 8, ssize_t: 8, ptrdiff_t: 8, uintptr_t: 8, intptr_t: 8,
+        };
+        return sizeMap[clean] || 4;
+    }
+
     function parseUnary() {
         const tok = peek();
         if (tok.type === 'OP' && ['+', '-', '!', '~', '++', '--', '*', '&'].includes(tok.value)) {
@@ -475,15 +1077,17 @@ function parseCProgram(tokens) {
         }
         if (tok.type === 'IDENT' && tok.value === 'sizeof') {
             next();
-            expectOp('(');
-            if (isTypeStart()) {
-                const t = parseTypeSpecifier();
+            if (matchOp('(')) {
+                if (isTypeStart()) {
+                    const t = parseTypeSpecifier();
+                    expectOp(')');
+                    return { kind: 'Literal', value: sizeofType(t), line: tok.line };
+                }
+                const inner = parseExpression();
                 expectOp(')');
-                const sizeMap = { char: 1, short: 2, int: 4, float: 4, long: 8, double: 8 };
-                return { kind: 'Literal', value: sizeMap[t] || 4, line: tok.line };
+                return { kind: 'Sizeof', expr: inner, line: tok.line };
             }
-            const inner = parseExpression();
-            expectOp(')');
+            const inner = parseUnary();
             return { kind: 'Sizeof', expr: inner, line: tok.line };
         }
         return parsePostfix();
@@ -500,11 +1104,17 @@ function parseCProgram(tokens) {
                 const args = [];
                 if (!matchOp(')')) {
                     do {
-                        args.push(parseExpression());
+                        args.push(parseAssignment());
                     } while (matchOp(','));
                     expectOp(')');
                 }
-                expr = { kind: 'Call', callee: expr.name || '', args, line: expr.line };
+                expr = { kind: 'Call', calleeExpr: expr, callee: expr.kind === 'Var' ? expr.name : '', args, line: expr.line };
+            } else if (matchOp('.')) {
+                const field = next().value;
+                expr = { kind: 'Member', target: expr, field, arrow: false, line: expr.line };
+            } else if (matchOp('->')) {
+                const field = next().value;
+                expr = { kind: 'Member', target: expr, field, arrow: true, line: expr.line };
             } else if (peek().type === 'OP' && (peek().value === '++' || peek().value === '--')) {
                 const op = next().value;
                 expr = { kind: 'Unary', op, expr, prefix: false, line: expr.line };
@@ -519,35 +1129,61 @@ function parseCProgram(tokens) {
         const tok = peek();
         if (matchOp('(')) {
             if (isTypeStart()) {
-                parseTypeSpecifier();
+                const targetType = parseTypeSpecifier();
                 expectOp(')');
-                return parseUnary();
+                // Compound literal `(Point){ 1, 2 }`
+                if (peek().type === 'OP' && peek().value === '{') {
+                    const initList = parseInitializerList();
+                    return { kind: 'CompoundLiteral', targetType, initList, line: tok.line };
+                }
+                return { kind: 'Cast', targetType, expr: parseUnary(), line: tok.line };
             }
             const expr = parseExpression();
             expectOp(')');
             return expr;
         }
-        if (tok.type === 'NUMBER' || tok.type === 'STRING') {
+        if (tok.type === 'NUMBER') {
             next();
-            return { kind: 'Literal', value: tok.value, line: tok.line };
+            return { kind: 'Literal', value: tok.value, isFloat: Boolean(tok.isFloat), unsigned: Boolean(tok.unsigned), line: tok.line };
+        }
+        if (tok.type === 'STRING') {
+            let combined = '';
+            while (peek().type === 'STRING') {
+                combined += next().value;
+            }
+            return { kind: 'Literal', value: combined, isString: true, line: tok.line };
         }
         if (tok.type === 'IDENT') {
             next();
             if (tok.value === 'true') return { kind: 'Literal', value: 1, line: tok.line };
-            if (tok.value === 'false' || tok.value === 'NULL') return { kind: 'Literal', value: 0, line: tok.line };
+            if (tok.value === 'false') return { kind: 'Literal', value: 0, line: tok.line };
+            if (tok.value === 'NULL') return { kind: 'NullPtr', line: tok.line };
+            if (Object.prototype.hasOwnProperty.call(enumConsts, tok.value)) {
+                return { kind: 'Literal', value: enumConsts[tok.value], line: tok.line };
+            }
+            if (Object.prototype.hasOwnProperty.call(C_BUILTINS_CONST, tok.value)) {
+                return { kind: 'Literal', value: C_BUILTINS_CONST[tok.value], line: tok.line };
+            }
             return { kind: 'Var', name: tok.value, line: tok.line };
         }
         throw new Error(`Line ${tok.line}: Unexpected token '${tok.value || tok.type}'`);
     }
 
-    // Top-level parser: distinguishes function definitions from global variable declarations and statements.
-    const functions = {};
+    // Top-level parser: distinguishes typedefs, structs, enums, function definitions, and global declarations.
+    const functions     = {};
     const topStatements = [];
 
     while (peek().type !== 'EOF') {
+        if (peek().type === 'IDENT' && peek().value === 'typedef') {
+            parseTypedef();
+            continue;
+        }
         if (isTypeStart()) {
             const savedPos = pos;
             const returnType = parseTypeSpecifier();
+            if (matchOp(';')) {
+                continue;
+            }
             const nameTok = peek();
             if (nameTok.type === 'IDENT' && peek(1).type === 'OP' && peek(1).value === '(') {
                 next(); // consume function name
@@ -560,16 +1196,36 @@ function parseCProgram(tokens) {
                     } else {
                         do {
                             const pType = parseTypeSpecifier();
-                            const pName = next().value;
-                            if (matchOp('[')) matchOp(']');
+                            // Function pointer parameter: `int (*op)(int, int)`
+                            if (peek().type === 'OP' && peek().value === '(' && peek(1).type === 'OP' && peek(1).value === '*') {
+                                expectOp('(');
+                                expectOp('*');
+                                const pName = next().value;
+                                expectOp(')');
+                                expectOp('(');
+                                let depth = 1;
+                                while (depth > 0 && peek().type !== 'EOF') {
+                                    if (peek().value === '(') depth++;
+                                    else if (peek().value === ')') depth--;
+                                    next();
+                                }
+                                params.push({ name: pName, type: pType + ' (*)', isFnPtr: true });
+                                continue;
+                            }
+                            let pName = '';
+                            if (peek().type === 'IDENT') {
+                                pName = next().value;
+                            }
+                            if (matchOp('[')) {
+                                while (!matchOp(']') && peek().type !== 'EOF') next();
+                            }
                             params.push({ name: pName, type: pType });
                         } while (matchOp(','));
                         expectOp(')');
                     }
                 }
                 if (matchOp(';')) {
-                    // Forward prototype declaration
-                    continue;
+                    continue; // Forward prototype declaration
                 }
                 const body = parseStatement();
                 functions[nameTok.value] = { name: nameTok.value, returnType, params, body, line: nameTok.line };
@@ -581,52 +1237,245 @@ function parseCProgram(tokens) {
         topStatements.push(parseStatement());
     }
 
-    return { functions, topStatements };
+    return { functions, topStatements, structs, typedefs, enumConsts };
 }
 
-// Formats a C `printf` format string with the provided evaluated argument list.
+// Formats a C `printf` / `snprintf` format string with the provided evaluated argument list.
 function formatCPrintf(fmt, args) {
     let argIdx = 0;
-    return String(fmt).replace(/%(-?\d*(?:\.\d+)?)([lL]?[diufFeEgGxXscp%])/g, (full, specWidth, conv) => {
+    return String(fmt).replace(/%([-+0 ]*\d*(?:\.\d+)?)([hlLzj]{0,2}[diufFeEgGxXscp%])/g, (full, specFlags, conv) => {
         if (conv === '%') return '%';
         const val = args[argIdx++];
         const typeChar = conv[conv.length - 1];
 
-        if (typeChar === 'd' || typeChar === 'i' || typeChar === 'u') {
-            return String(Math.trunc(Number(val) || 0));
+        const padZero   = specFlags.includes('0') && !specFlags.includes('-');
+        const leftAlign = specFlags.includes('-');
+        const widthMatch = specFlags.match(/(\d+)(?=\.|$)/);
+        const width     = widthMatch ? parseInt(widthMatch[1], 10) : 0;
+
+        function padStr(s) {
+            if (s.length >= width) return s;
+            const fill = (padZero ? '0' : ' ').repeat(width - s.length);
+            return leftAlign ? s + fill : fill + s;
+        }
+
+        if (typeChar === 'd' || typeChar === 'i') {
+            return padStr(String(Math.trunc(Number(val) || 0)));
+        }
+        if (typeChar === 'u') {
+            const n = Number(val) || 0;
+            const u = n < 0 ? (n >>> 0) : Math.trunc(n);
+            return padStr(String(u));
         }
         if (typeChar === 'f' || typeChar === 'F') {
             const num = Number(val) || 0;
-            const precMatch = specWidth.match(/\.(\d+)/);
+            const precMatch = specFlags.match(/\.(\d+)/);
             const digits = precMatch ? parseInt(precMatch[1], 10) : 6;
-            return num.toFixed(digits);
+            return padStr(num.toFixed(digits));
         }
         if (typeChar === 'x' || typeChar === 'p') {
-            return (Math.trunc(Number(val) || 0) >>> 0).toString(16);
+            const num = (val && val.__ptr) ? (val.addr || 0x1000) : (Number(val) || 0);
+            const hex = (Math.trunc(num) >>> 0).toString(16);
+            return typeChar === 'p' ? '0x' + hex : padStr(hex);
         }
         if (typeChar === 'X') {
-            return (Math.trunc(Number(val) || 0) >>> 0).toString(16).toUpperCase();
+            const hex = (Math.trunc(Number(val) || 0) >>> 0).toString(16).toUpperCase();
+            return padStr(hex);
         }
         if (typeChar === 'c') {
-            return typeof val === 'string' ? val[0] || '' : String.fromCharCode(Number(val) || 0);
+            const ch = typeof val === 'string' ? (val[0] || '') : String.fromCharCode(Number(val) || 0);
+            return padStr(ch);
         }
         if (typeChar === 's') {
-            return Array.isArray(val) ? val.map((c) => String.fromCharCode(c)).join('').replace(/\0.*$/, '') : String(val ?? '');
+            return padStr(cValToJSString(val));
         }
-        return String(val ?? '');
+        return padStr(String(val ?? ''));
     });
 }
 
-// Executes a parsed C AST and returns captured stdout lines, stderr lines, and the last expression result.
+// Converts a C string representation (JS string, char array, or pointer to char array) into a JS string.
+function cValToJSString(val) {
+    if (val == null) return '(null)';
+    if (typeof val === 'string') return val;
+    if (val.__ptr) {
+        if (val.kind === 'null') return '(null)';
+        if (val.kind === 'elem' && Array.isArray(val.arr)) {
+            return charArrayToString(val.arr, val.index);
+        }
+        if (val.kind === 'heap') {
+            if (val.block.freed) throw new Error('[ASan] Use-after-free detected while reading string');
+            return charArrayToString(val.block.data, val.offset);
+        }
+        if (val.kind === 'str') {
+            return val.str.slice(val.index);
+        }
+        if (val.kind === 'var') {
+            return cValToJSString(val.scope[val.name]);
+        }
+    }
+    if (Array.isArray(val)) {
+        return charArrayToString(val, 0);
+    }
+    return String(val);
+}
+
+function charArrayToString(arr, startIdx = 0) {
+    let out = '';
+    for (let i = startIdx; i < arr.length; i++) {
+        const ch = arr[i];
+        if (ch === 0 || ch === undefined) break;
+        out += typeof ch === 'string' ? ch : String.fromCharCode(Number(ch) & 0xff);
+    }
+    return out;
+}
+
+function stringToCharArray(str, fixedLen = null) {
+    const len = fixedLen != null ? Math.max(fixedLen, str.length + 1) : str.length + 1;
+    const arr = new Array(len).fill(0);
+    for (let i = 0; i < str.length && i < len - 1; i++) {
+        arr[i] = str.charCodeAt(i);
+    }
+    arr[Math.min(str.length, len - 1)] = 0;
+    arr.__isCharArray = true;
+    return arr;
+}
+
+// Executes a parsed C AST and returns captured stdout lines, last expression value, and root env.
 function executeCProgram(ast) {
     let steps       = 0;
     let stdoutBuf   = '';
     let lastExprVal = undefined;
+    let nextAddr    = 0x10000;
+    const staticStore = {}; // fnName + ':' + varName -> { val }
 
     function tick(line) {
         if (++steps > MAX_EXECUTION_STEPS) {
             throw new Error(`Line ${line}: Execution exceeded ${MAX_EXECUTION_STEPS} steps (infinite loop guard)`);
         }
+    }
+
+    function resolveTypeName(typeStr) {
+        const clean = (typeStr || '').replace(/\b(const|volatile|static|extern|register|inline|restrict)\b/g, '').replace(/\s+/g, ' ').trim();
+        if (ast.typedefs && ast.typedefs[clean]) {
+            return resolveTypeName(ast.typedefs[clean].targetType);
+        }
+        return clean;
+    }
+
+    function isUnsigned32Type(typeStr) {
+        const t = resolveTypeName(typeStr);
+        return t === 'uint32_t' || t === 'unsigned int' || t === 'unsigned';
+    }
+
+    function castNumericValue(val, typeStr) {
+        if (val && typeof val === 'object') return val;
+        const t = resolveTypeName(typeStr);
+        if (t.includes('*')) return val;
+        const n = Number(val) || 0;
+        if (t === 'uint8_t' || t === 'unsigned char') return (Math.trunc(n) & 0xff) >>> 0;
+        if (t === 'int8_t' || t === 'char' || t === 'signed char') return (Math.trunc(n) << 24) >> 24;
+        if (t === 'uint16_t' || t === 'unsigned short') return (Math.trunc(n) & 0xffff) >>> 0;
+        if (t === 'int16_t' || t === 'short') return (Math.trunc(n) << 16) >> 16;
+        if (t === 'uint32_t' || t === 'unsigned int' || t === 'unsigned') return Math.trunc(n) >>> 0;
+        if (t === 'int32_t' || t === 'int' || t === 'signed' || t === 'signed int') return Math.trunc(n) | 0;
+        if (t === 'bool' || t === '_Bool') return n ? 1 : 0;
+        if (t === 'float') return Math.fround(n);
+        if (t === 'double') return n;
+        if (t === 'uint64_t' || t === 'size_t' || t === 'uintptr_t') return Math.max(0, Math.trunc(n));
+        if (t === 'long' || t === 'long long' || t === 'int64_t' || t === 'ssize_t' || t === 'ptrdiff_t') return Math.trunc(n);
+        return val;
+    }
+
+    function createStructInstance(typeStr, initNode, env) {
+        if (!typeStr || typeStr.includes('*')) return null;
+        const resolved = resolveTypeName(typeStr);
+        if (!resolved.startsWith('struct ') && !resolved.startsWith('union ')) return null;
+        const tag = resolved.split(/\s+/)[1];
+        const def = ast.structs && ast.structs[tag];
+        if (!def) return null;
+
+        const obj = { __struct: tag, __kind: def.kind, __fields: {} };
+        for (const f of def.fields) {
+            if (f.arraySize !== null) {
+                const len = Math.trunc(evalExpr(f.arraySize, env));
+                const arr = new Array(len).fill(0);
+                if (/\bchar\b/.test(f.type)) arr.__isCharArray = true;
+                obj.__fields[f.name] = arr;
+            } else if (f.type && f.type.includes('*')) {
+                obj.__fields[f.name] = { __ptr: true, kind: 'null', addr: 0 };
+            } else {
+                const nested = createStructInstance(f.type, null, env);
+                obj.__fields[f.name] = nested !== null ? nested : 0;
+            }
+        }
+
+        if (initNode && initNode.kind === 'InitList') {
+            if (initNode.hasNamed) {
+                for (const [k, vNode] of Object.entries(initNode.named)) {
+                    const fDef = def.fields.find((f) => f.name === k);
+                    if (vNode.kind === 'InitList' && fDef) {
+                        if (fDef.arraySize !== null) {
+                            const len = Math.trunc(evalExpr(fDef.arraySize, env));
+                            const arr = new Array(len).fill(0);
+                            vNode.items.forEach((it, idx) => { arr[idx] = evalExpr(it, env); });
+                            obj.__fields[k] = arr;
+                        } else {
+                            const sub = createStructInstance(fDef.type, vNode, env);
+                            obj.__fields[k] = sub !== null ? sub : vNode.items.map((it) => evalExpr(it, env));
+                        }
+                    } else {
+                        const val = evalExpr(vNode, env);
+                        if (fDef && fDef.arraySize !== null && typeof val === 'string') {
+                            obj.__fields[k] = stringToCharArray(val, Math.trunc(evalExpr(fDef.arraySize, env)));
+                        } else if (fDef && fDef.arraySize !== null && val === 0) {
+                            // Keep zero-initialized array
+                        } else {
+                            obj.__fields[k] = val;
+                        }
+                    }
+                }
+            } else {
+                initNode.items.forEach((vNode, idx) => {
+                    const fDef = def.fields[idx];
+                    if (!fDef) return;
+                    if (vNode.kind === 'InitList') {
+                        if (fDef.arraySize !== null) {
+                            const len = Math.trunc(evalExpr(fDef.arraySize, env));
+                            const arr = new Array(len).fill(0);
+                            vNode.items.forEach((it, i) => { arr[i] = evalExpr(it, env); });
+                            obj.__fields[fDef.name] = arr;
+                        } else {
+                            const sub = createStructInstance(fDef.type, vNode, env);
+                            obj.__fields[fDef.name] = sub !== null ? sub : vNode.items.map((it) => evalExpr(it, env));
+                        }
+                    } else {
+                        const val = evalExpr(vNode, env);
+                        if (fDef.arraySize !== null && typeof val === 'string') {
+                            obj.__fields[fDef.name] = stringToCharArray(val, Math.trunc(evalExpr(fDef.arraySize, env)));
+                        } else if (fDef.arraySize !== null && val === 0) {
+                            // `{0}` zero-initializes array fields without replacing the array with scalar 0
+                        } else {
+                            obj.__fields[fDef.name] = val;
+                        }
+                    }
+                });
+            }
+        }
+        return obj;
+    }
+
+    function cloneStruct(s) {
+        if (!s || !s.__struct) return s;
+        const copy = { __struct: s.__struct, __kind: s.__kind, __fields: {} };
+        for (const [k, v] of Object.entries(s.__fields)) {
+            if (v && v.__struct) copy.__fields[k] = cloneStruct(v);
+            else if (Array.isArray(v)) {
+                const a = [...v];
+                if (v.__isCharArray) a.__isCharArray = true;
+                copy.__fields[k] = a;
+            } else copy.__fields[k] = v;
+        }
+        return copy;
     }
 
     function lookupVar(env, name, line) {
@@ -635,7 +1484,476 @@ function executeCProgram(ast) {
                 return env[s];
             }
         }
+        if (ast.functions[name]) {
+            return { [name]: { __fn: name } };
+        }
         throw new Error(`Line ${line}: Undeclared identifier '${name}'`);
+    }
+
+    function readPtr(ptr, line) {
+        if (!ptr || !ptr.__ptr) {
+            throw new Error(`Line ${line}: Invalid pointer dereference`);
+        }
+        if (ptr.kind === 'null') {
+            throw new Error(`Line ${line}: [UBSan] Null pointer dereference`);
+        }
+        if (ptr.kind === 'var') {
+            return ptr.scope[ptr.name];
+        }
+        if (ptr.kind === 'elem') {
+            return ptr.arr[ptr.index] ?? 0;
+        }
+        if (ptr.kind === 'field') {
+            return ptr.obj.__fields[ptr.field];
+        }
+        if (ptr.kind === 'str') {
+            return ptr.index < ptr.str.length ? ptr.str.charCodeAt(ptr.index) : 0;
+        }
+        if (ptr.kind === 'heap') {
+            if (ptr.block.freed) {
+                throw new Error(`Line ${line}: [ASan] Use-after-free on heap pointer`);
+            }
+            if (ptr.offset < 0 || ptr.offset >= ptr.block.data.length) {
+                throw new Error(`Line ${line}: [ASan] Heap buffer out-of-bounds read at offset ${ptr.offset}`);
+            }
+            return ptr.block.data[ptr.offset] ?? 0;
+        }
+        return 0;
+    }
+
+    function writePtr(ptr, val, line) {
+        if (!ptr || !ptr.__ptr) {
+            throw new Error(`Line ${line}: Invalid pointer dereference on assignment`);
+        }
+        if (ptr.kind === 'null') {
+            throw new Error(`Line ${line}: [UBSan] Null pointer dereference`);
+        }
+        if (ptr.kind === 'var') {
+            const vType = ptr.scope.__types && ptr.scope.__types[ptr.name];
+            ptr.scope[ptr.name] = vType ? castNumericValue(val, vType) : val;
+            return ptr.scope[ptr.name];
+        }
+        if (ptr.kind === 'elem') {
+            ptr.arr[ptr.index] = val;
+            return val;
+        }
+        if (ptr.kind === 'field') {
+            ptr.obj.__fields[ptr.field] = val;
+            return val;
+        }
+        if (ptr.kind === 'heap') {
+            if (ptr.block.freed) {
+                throw new Error(`Line ${line}: [ASan] Use-after-free on heap write`);
+            }
+            if (ptr.offset < 0 || ptr.offset >= ptr.block.data.length) {
+                throw new Error(`Line ${line}: [ASan] Heap buffer out-of-bounds write at offset ${ptr.offset}`);
+            }
+            ptr.block.data[ptr.offset] = val;
+            return val;
+        }
+        return val;
+    }
+
+    function makeAddressOf(exprNode, env) {
+        if (exprNode.kind === 'Var') {
+            const scope = lookupVar(env, exprNode.name, exprNode.line);
+            const cur = scope[exprNode.name];
+            if (cur && cur.__fn) return cur;
+            return { __ptr: true, kind: 'var', scope, name: exprNode.name, addr: nextAddr += 8 };
+        }
+        if (exprNode.kind === 'Index') {
+            const target = evalExpr(exprNode.target, env);
+            const idx    = Math.trunc(evalExpr(exprNode.index, env));
+            if (Array.isArray(target)) {
+                return { __ptr: true, kind: 'elem', arr: target, index: idx, addr: nextAddr += 8 };
+            }
+            if (target && target.__ptr && target.kind === 'elem') {
+                return { __ptr: true, kind: 'elem', arr: target.arr, index: target.index + idx, addr: target.addr + idx * 4 };
+            }
+            if (target && target.__ptr && target.kind === 'heap') {
+                return { __ptr: true, kind: 'heap', block: target.block, offset: target.offset + idx, addr: target.addr + idx * 4 };
+            }
+        }
+        if (exprNode.kind === 'Member') {
+            let obj = evalExpr(exprNode.target, env);
+            if (exprNode.arrow && obj && obj.__ptr) {
+                obj = readPtr(obj, exprNode.line);
+            }
+            if (obj && obj.__struct) {
+                return { __ptr: true, kind: 'field', obj, field: exprNode.field, addr: nextAddr += 8 };
+            }
+        }
+        throw new Error(`Line ${exprNode.line}: Cannot take address of expression`);
+    }
+
+    function addPtrOffset(ptr, delta, line) {
+        if (Array.isArray(ptr)) {
+            return { __ptr: true, kind: 'elem', arr: ptr, index: delta, addr: nextAddr += 8 };
+        }
+        if (typeof ptr === 'string') {
+            return { __ptr: true, kind: 'str', str: ptr, index: delta, addr: nextAddr += 8 };
+        }
+        if (ptr && ptr.__ptr) {
+            if (ptr.kind === 'elem') {
+                return { __ptr: true, kind: 'elem', arr: ptr.arr, index: ptr.index + delta, addr: ptr.addr + delta * 4 };
+            }
+            if (ptr.kind === 'heap') {
+                return { __ptr: true, kind: 'heap', block: ptr.block, offset: ptr.offset + delta, addr: ptr.addr + delta * 4 };
+            }
+            if (ptr.kind === 'str') {
+                return { __ptr: true, kind: 'str', str: ptr.str, index: ptr.index + delta, addr: ptr.addr + delta };
+            }
+            if (ptr.kind === 'var' && Array.isArray(ptr.scope[ptr.name])) {
+                return { __ptr: true, kind: 'elem', arr: ptr.scope[ptr.name], index: delta, addr: ptr.addr + delta * 4 };
+            }
+        }
+        throw new Error(`Line ${line}: Invalid pointer arithmetic`);
+    }
+
+    // Executes a GCC/Clang inline assembly statement inside C, reading input operands,
+    // running the x86-64 virtual instructions, and writing output operands back into C variables.
+    function execInlineAsm(stmt, env) {
+        const template = stmt.template.trim();
+        if (!template) {
+            // Empty asm template like `__asm__ volatile("" ::: "memory")` is a compiler memory barrier (no-op at runtime)
+            return;
+        }
+
+        // Build unified operand table: outputs come first (0..outLen-1), then inputs (outLen..total-1)
+        const operands = [];
+        const nameToIdx = {};
+
+        stmt.outputs.forEach((op) => {
+            const idx = operands.length;
+            const isReadWrite = op.constraint.includes('+');
+            const ptr = makeAddressOf(op.expr, env);
+            const initVal = isReadWrite ? Number(readPtr(ptr, stmt.line)) || 0 : 0;
+            operands.push({ role: isReadWrite ? 'rw' : 'out', ptr, val: initVal, constraint: op.constraint });
+            if (op.symName) nameToIdx[op.symName] = idx;
+        });
+
+        stmt.inputs.forEach((op) => {
+            const idx = operands.length;
+            const v = Number(evalExpr(op.expr, env)) || 0;
+            // Matching numeric constraint like `"0"` aliases an output operand
+            const matchDigit = op.constraint.match(/^\d+$/);
+            if (matchDigit) {
+                const targetIdx = parseInt(matchDigit[0], 10);
+                if (operands[targetIdx]) operands[targetIdx].val = v;
+            }
+            operands.push({ role: 'in', ptr: null, val: v, constraint: op.constraint });
+            if (op.symName) nameToIdx[op.symName] = idx;
+        });
+
+        // Virtual registers for this inline asm block
+        const regs = {
+            rax: 0, rbx: 0, rcx: 0, rdx: 0,
+            rsi: 0, rdi: 0, r8: 0, r9: 0, r10: 0, r11: 0,
+        };
+        const flags = { zf: 0, sf: 0, cf: 0 };
+
+        // Map constrained single-register operands (`"a"`, `"b"`, `"c"`, `"d"`, `"=a"`, etc.)
+        const constraintRegMap = { a: 'rax', b: 'rbx', c: 'rcx', d: 'rdx', S: 'rsi', D: 'rdi' };
+        operands.forEach((op) => {
+            const cleanC = op.constraint.replace(/[=+&]/g, '');
+            if (constraintRegMap[cleanC] && (op.role === 'in' || op.role === 'rw')) {
+                regs[constraintRegMap[cleanC]] = op.val;
+            }
+        });
+
+        function resolveInlineTarget(rawToken) {
+            let t = rawToken.trim();
+            // Handle named operand `%[name]`
+            const namedMatch = t.match(/^%\[([A-Za-z_]\w*)\]$/);
+            if (namedMatch) {
+                const idx = nameToIdx[namedMatch[1]];
+                if (idx === undefined) throw new Error(`Line ${stmt.line}: Unknown inline asm operand %[${namedMatch[1]}]`);
+                return { kind: 'op', idx };
+            }
+            // Handle numbered operand `%0`, `%1`, `%k0`, `%q0`
+            const numMatch = t.match(/^%[a-z]?(\d+)$/);
+            if (numMatch) {
+                const idx = parseInt(numMatch[1], 10);
+                if (!operands[idx]) throw new Error(`Line ${stmt.line}: Inline asm operand %${idx} out of range`);
+                return { kind: 'op', idx };
+            }
+            // Immediate `$123` (AT&T) or plain integer (Intel)
+            if (t.startsWith('$')) {
+                const immStr = t.slice(1);
+                return { kind: 'imm', val: /^0x/i.test(immStr) ? parseInt(immStr, 16) : parseInt(immStr, 10) };
+            }
+            if (/^-?(0x[0-9a-f]+|\d+)$/i.test(t)) {
+                return { kind: 'imm', val: /0x/i.test(t) ? parseInt(t, 16) : parseInt(t, 10) };
+            }
+            // Register (`%%eax`, `%eax`, `eax`, `rax`, ...)
+            const regName = t.replace(/^%+/, '').toLowerCase();
+            const canon = ASM_REGISTER_MAP[regName];
+            if (canon) return { kind: 'reg', name: canon };
+            throw new Error(`Line ${stmt.line}: Unsupported inline asm operand '${rawToken}'`);
+        }
+
+        function readTarget(tgt) {
+            if (tgt.kind === 'op')  return operands[tgt.idx].val;
+            if (tgt.kind === 'reg') return regs[tgt.name] || 0;
+            return tgt.val;
+        }
+
+        function writeTarget(tgt, val) {
+            const v = Math.trunc(Number(val) || 0);
+            if (tgt.kind === 'op') {
+                operands[tgt.idx].val = v;
+            } else if (tgt.kind === 'reg') {
+                regs[tgt.name] = v;
+            }
+        }
+
+        function setFlags(v) {
+            const n = v | 0;
+            flags.zf = n === 0 ? 1 : 0;
+            flags.sf = n < 0 ? 1 : 0;
+        }
+
+        function popcount32(n) {
+            let x = n >>> 0;
+            let c = 0;
+            while (x) { x &= (x - 1); c++; }
+            return c;
+        }
+
+        function bswap32(n) {
+            const u = n >>> 0;
+            return (
+                ((u & 0x000000ff) << 24) |
+                ((u & 0x0000ff00) << 8)  |
+                ((u & 0x00ff0000) >>> 8) |
+                ((u & 0xff000000) >>> 24)
+            ) >>> 0;
+        }
+
+        // Split template by newline or semicolon into individual instructions
+        const rawInsns = template.split(/[\n;]+/).map((s) => s.trim()).filter(Boolean);
+
+        // Detect AT&T vs Intel syntax: AT&T uses `%%reg`, `$imm`, or explicit size suffixes (`movl`, `addl`, `subl`, ...)
+        const attSuffixRe = /^(mov|add|sub|imul|xor|and|or|shl|shr|sar|sal|rol|ror|xchg|cmp|test|inc|dec|neg|not|bswap|popcnt|bsf|bsr|cmovg|cmovge|cmovl|cmovle|cmove|cmovne|cmova|cmovb)(b|w|l|q)$/i;
+        const usesATT = /%%[a-z]/i.test(template) || /\$[-0-9]/i.test(template) || rawInsns.some((l) => attSuffixRe.test(l.split(/\s+/)[0] || ''));
+
+        for (const rawLine of rawInsns) {
+            const clean = rawLine.replace(/#.*$/, '').trim();
+            if (!clean) continue;
+            const m = clean.match(/^([A-Za-z][A-Za-z0-9]*)\s*(.*)$/);
+            if (!m) continue;
+
+            let mnemonic = m[1].toLowerCase();
+            const suffMatch = mnemonic.match(attSuffixRe);
+            if (suffMatch) mnemonic = suffMatch[1].toLowerCase();
+
+            const rawOps = m[2] ? splitAsmOperands(m[2]) : [];
+            const ops = rawOps.map(resolveInlineTarget);
+
+            // In AT&T syntax, 2-operand instructions are `op src, dst`; in Intel, `op dst, src`.
+            const dst = ops.length === 2 ? (usesATT ? ops[1] : ops[0]) : ops[0];
+            const src = ops.length === 2 ? (usesATT ? ops[0] : ops[1]) : null;
+
+            switch (mnemonic) {
+                case 'nop':
+                    break;
+                case 'mov':
+                case 'movzbl':
+                case 'movzwl':
+                    writeTarget(dst, readTarget(src));
+                    break;
+                case 'add': {
+                    const r = readTarget(dst) + readTarget(src);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'sub': {
+                    const r = readTarget(dst) - readTarget(src);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'imul': {
+                    if (ops.length === 3) {
+                        // AT&T: imul imm, src, dst | Intel: imul dst, src, imm
+                        const outT = usesATT ? ops[2] : ops[0];
+                        const aVal = readTarget(ops[1]);
+                        const bVal = readTarget(usesATT ? ops[0] : ops[2]);
+                        const r = aVal * bVal;
+                        writeTarget(outT, r);
+                        setFlags(r);
+                    } else {
+                        const r = readTarget(dst) * readTarget(src);
+                        writeTarget(dst, r);
+                        setFlags(r);
+                    }
+                    break;
+                }
+                case 'inc': {
+                    const r = readTarget(dst) + 1;
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'dec': {
+                    const r = readTarget(dst) - 1;
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'neg': {
+                    const r = -readTarget(dst);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'not':
+                    writeTarget(dst, ~readTarget(dst));
+                    break;
+                case 'and': {
+                    const r = readTarget(dst) & readTarget(src);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'or': {
+                    const r = readTarget(dst) | readTarget(src);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'xor': {
+                    const r = readTarget(dst) ^ readTarget(src);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'shl':
+                case 'sal': {
+                    const r = readTarget(dst) << (readTarget(src) & 31);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'shr': {
+                    const r = (readTarget(dst) >>> (readTarget(src) & 31)) >>> 0;
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'sar': {
+                    const r = readTarget(dst) >> (readTarget(src) & 31);
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'rol': {
+                    const v = readTarget(dst) >>> 0;
+                    const s = readTarget(src) & 31;
+                    writeTarget(dst, ((v << s) | (v >>> (32 - s))) >>> 0);
+                    break;
+                }
+                case 'ror': {
+                    const v = readTarget(dst) >>> 0;
+                    const s = readTarget(src) & 31;
+                    writeTarget(dst, ((v >>> s) | (v << (32 - s))) >>> 0);
+                    break;
+                }
+                case 'xchg': {
+                    const va = readTarget(ops[0]);
+                    const vb = readTarget(ops[1]);
+                    writeTarget(ops[0], vb);
+                    writeTarget(ops[1], va);
+                    break;
+                }
+                case 'bswap':
+                    writeTarget(dst, bswap32(readTarget(dst)));
+                    break;
+                case 'popcnt': {
+                    const r = popcount32(readTarget(src));
+                    writeTarget(dst, r);
+                    setFlags(r);
+                    break;
+                }
+                case 'bsf': {
+                    const u = readTarget(src) >>> 0;
+                    if (u === 0) { flags.zf = 1; }
+                    else {
+                        flags.zf = 0;
+                        let bit = 0;
+                        while (((u >>> bit) & 1) === 0) bit++;
+                        writeTarget(dst, bit);
+                    }
+                    break;
+                }
+                case 'bsr': {
+                    const u = readTarget(src) >>> 0;
+                    if (u === 0) { flags.zf = 1; }
+                    else {
+                        flags.zf = 0;
+                        let bit = 31;
+                        while (bit > 0 && ((u >>> bit) & 1) === 0) bit--;
+                        writeTarget(dst, bit);
+                    }
+                    break;
+                }
+                case 'cmp': {
+                    // AT&T `cmp a, b` computes `b - a`; Intel `cmp a, b` computes `a - b`
+                    const lhs = readTarget(dst);
+                    const rhs = readTarget(src);
+                    setFlags(lhs - rhs);
+                    flags.cf = (lhs >>> 0) < (rhs >>> 0) ? 1 : 0;
+                    break;
+                }
+                case 'test':
+                    setFlags(readTarget(dst) & readTarget(src));
+                    break;
+                case 'cmovg':
+                case 'cmovnle':
+                    if (flags.zf === 0 && flags.sf === 0) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmovge':
+                case 'cmovnl':
+                    if (flags.sf === 0) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmovl':
+                case 'cmovnge':
+                    if (flags.sf === 1) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmovle':
+                case 'cmovng':
+                    if (flags.zf === 1 || flags.sf === 1) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmove':
+                case 'cmovz':
+                    if (flags.zf === 1) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmovne':
+                case 'cmovnz':
+                    if (flags.zf === 0) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmova':
+                    if (flags.zf === 0 && flags.cf === 0) writeTarget(dst, readTarget(src));
+                    break;
+                case 'cmovb':
+                    if (flags.cf === 1) writeTarget(dst, readTarget(src));
+                    break;
+                default:
+                    throw new Error(`Line ${stmt.line}: Unsupported inline asm instruction '${mnemonic}'`);
+            }
+        }
+
+        // Write register-constrained outputs back to operand slots, then write all outputs back to C variables
+        operands.forEach((op) => {
+            if (op.role === 'out' || op.role === 'rw') {
+                const cleanC = op.constraint.replace(/[=+&]/g, '');
+                if (constraintRegMap[cleanC]) {
+                    op.val = regs[constraintRegMap[cleanC]];
+                }
+                writePtr(op.ptr, op.val, stmt.line);
+            }
+        });
     }
 
     function evalExpr(node, env) {
@@ -646,60 +1964,187 @@ function executeCProgram(ast) {
             case 'Literal':
                 return node.value;
 
+            case 'NullPtr':
+                return { __ptr: true, kind: 'null', addr: 0 };
+
+            case 'Comma':
+                evalExpr(node.left, env);
+                return evalExpr(node.right, env);
+
+            case 'Cast': {
+                const val = evalExpr(node.expr, env);
+                // When casting a fresh `malloc`/`calloc` heap pointer to `Struct *`, initialize its struct slot
+                if (val && val.__ptr && val.kind === 'heap' && node.targetType.includes('*')) {
+                    const pointee = node.targetType.replace(/\s*\*\s*/g, ' ').trim();
+                    const resolved = resolveTypeName(pointee);
+                    if ((resolved.startsWith('struct ') || resolved.startsWith('union ')) && val.block.data[val.offset] === 0) {
+                        const inst = createStructInstance(pointee, null, env);
+                        if (inst) val.block.data[val.offset] = inst;
+                    }
+                }
+                return castNumericValue(val, node.targetType);
+            }
+
+            case 'CompoundLiteral': {
+                const inst = createStructInstance(node.targetType, node.initList, env);
+                return inst !== null ? inst : node.initList.items.map((it) => evalExpr(it, env));
+            }
+
             case 'Var': {
                 const scope = lookupVar(env, node.name, node.line);
                 return scope[node.name];
+            }
+
+            case 'Member': {
+                let target = evalExpr(node.target, env);
+                if (node.arrow) {
+                    if (!target || !target.__ptr) {
+                        throw new Error(`Line ${node.line}: '->' requires a pointer to struct`);
+                    }
+                    target = readPtr(target, node.line);
+                }
+                if (target && target.__struct) {
+                    return target.__fields[node.field];
+                }
+                throw new Error(`Line ${node.line}: Member access '${node.field}' on non-struct value`);
             }
 
             case 'Index': {
                 const target = evalExpr(node.target, env);
                 const idx    = Math.trunc(evalExpr(node.index, env));
                 if (typeof target === 'string') {
-                    return idx < target.length ? target.charCodeAt(idx) : 0;
+                    return idx >= 0 && idx < target.length ? target.charCodeAt(idx) : 0;
                 }
                 if (Array.isArray(target)) {
                     return target[idx] ?? 0;
                 }
-                throw new Error(`Line ${node.line}: Subscripted value is not an array`);
+                if (target && target.__ptr) {
+                    const shifted = addPtrOffset(target, idx, node.line);
+                    return readPtr(shifted, node.line);
+                }
+                throw new Error(`Line ${node.line}: Subscripted value is not an array or pointer`);
             }
 
             case 'Sizeof': {
                 const v = evalExpr(node.expr, env);
-                if (Array.isArray(v)) return v.length * 4;
+                if (Array.isArray(v)) return v.__isCharArray ? v.length : v.length * 4;
                 if (typeof v === 'string') return v.length + 1;
+                if (v && v.__ptr) return 8;
+                if (v && v.__struct) return Object.keys(v.__fields).length * 4;
                 return 4;
             }
 
             case 'Unary': {
+                if (node.op === '&') {
+                    return makeAddressOf(node.expr, env);
+                }
+                if (node.op === '*') {
+                    const ptr = evalExpr(node.expr, env);
+                    if (Array.isArray(ptr)) return ptr[0] ?? 0;
+                    if (typeof ptr === 'string') return ptr.length > 0 ? ptr.charCodeAt(0) : 0;
+                    return readPtr(ptr, node.line);
+                }
                 if (node.op === '++' || node.op === '--') {
                     const delta = node.op === '++' ? 1 : -1;
                     if (node.expr.kind === 'Var') {
                         const scope = lookupVar(env, node.expr.name, node.line);
-                        const old   = Number(scope[node.expr.name]) || 0;
-                        scope[node.expr.name] = old + delta;
-                        return node.prefix ? scope[node.expr.name] : old;
+                        const cur = scope[node.expr.name];
+                        if (cur && cur.__ptr) {
+                            const nextPtr = addPtrOffset(cur, delta, node.line);
+                            scope[node.expr.name] = nextPtr;
+                            return node.prefix ? nextPtr : cur;
+                        }
+                        const old = Number(cur) || 0;
+                        const vType = scope.__types && scope.__types[node.expr.name];
+                        const updated = vType ? castNumericValue(old + delta, vType) : old + delta;
+                        scope[node.expr.name] = updated;
+                        return node.prefix ? updated : old;
                     }
                     if (node.expr.kind === 'Index') {
                         const arr = evalExpr(node.expr.target, env);
                         const idx = Math.trunc(evalExpr(node.expr.index, env));
+                        if (arr && arr.__ptr) {
+                            const p = addPtrOffset(arr, idx, node.line);
+                            const old = Number(readPtr(p, node.line)) || 0;
+                            writePtr(p, old + delta, node.line);
+                            return node.prefix ? old + delta : old;
+                        }
                         const old = Number(arr[idx]) || 0;
                         arr[idx]  = old + delta;
                         return node.prefix ? arr[idx] : old;
+                    }
+                    if (node.expr.kind === 'Member') {
+                        let obj = evalExpr(node.expr.target, env);
+                        if (node.expr.arrow && obj && obj.__ptr) obj = readPtr(obj, node.line);
+                        const old = Number(obj.__fields[node.expr.field]) || 0;
+                        obj.__fields[node.expr.field] = old + delta;
+                        return node.prefix ? obj.__fields[node.expr.field] : old;
                     }
                 }
                 const val = evalExpr(node.expr, env);
                 if (node.op === '-') return -val;
                 if (node.op === '+') return +val;
-                if (node.op === '!') return val ? 0 : 1;
-                if (node.op === '~') return ~val;
+                if (node.op === '!') {
+                    if (val && val.__ptr) return val.kind === 'null' ? 1 : 0;
+                    return val ? 0 : 1;
+                }
+                if (node.op === '~') return (~val) >>> 0;
                 return val;
             }
 
             case 'Binary': {
-                if (node.op === '&&') return evalExpr(node.left, env) && evalExpr(node.right, env) ? 1 : 0;
-                if (node.op === '||') return evalExpr(node.left, env) || evalExpr(node.right, env) ? 1 : 0;
+                if (node.op === '&&') {
+                    const l = evalExpr(node.left, env);
+                    const lTrue = (l && l.__ptr) ? l.kind !== 'null' : Boolean(l);
+                    if (!lTrue) return 0;
+                    const r = evalExpr(node.right, env);
+                    return ((r && r.__ptr) ? r.kind !== 'null' : Boolean(r)) ? 1 : 0;
+                }
+                if (node.op === '||') {
+                    const l = evalExpr(node.left, env);
+                    const lTrue = (l && l.__ptr) ? l.kind !== 'null' : Boolean(l);
+                    if (lTrue) return 1;
+                    const r = evalExpr(node.right, env);
+                    return ((r && r.__ptr) ? r.kind !== 'null' : Boolean(r)) ? 1 : 0;
+                }
                 const l = evalExpr(node.left, env);
                 const r = evalExpr(node.right, env);
+
+                // Pointer comparisons (`p == NULL`, `p != NULL`, `p1 == p2`)
+                if ((l && l.__ptr) || (r && r.__ptr)) {
+                    const lIsNull = (l && l.__ptr && l.kind === 'null') || l === 0;
+                    const rIsNull = (r && r.__ptr && r.kind === 'null') || r === 0;
+                    if (node.op === '==') {
+                        if (lIsNull && rIsNull) return 1;
+                        if (lIsNull || rIsNull) return 0;
+                        return (l.addr === r.addr) ? 1 : 0;
+                    }
+                    if (node.op === '!=') {
+                        if (lIsNull && rIsNull) return 0;
+                        if (lIsNull || rIsNull) return 1;
+                        return (l.addr !== r.addr) ? 1 : 0;
+                    }
+                    if (node.op === '+' && (l && l.__ptr) && typeof r === 'number') {
+                        return addPtrOffset(l, Math.trunc(r), node.line);
+                    }
+                    if (node.op === '+' && typeof l === 'number' && (r && r.__ptr)) {
+                        return addPtrOffset(r, Math.trunc(l), node.line);
+                    }
+                    if (node.op === '-' && (l && l.__ptr) && typeof r === 'number') {
+                        return addPtrOffset(l, -Math.trunc(r), node.line);
+                    }
+                    if (node.op === '-' && (l && l.__ptr) && (r && r.__ptr)) {
+                        if (l.kind === 'elem' && r.kind === 'elem') return l.index - r.index;
+                        if (l.kind === 'heap' && r.kind === 'heap') return l.offset - r.offset;
+                        return Math.trunc((l.addr - r.addr) / 4);
+                    }
+                }
+
+                // Array decay on `arr + offset`
+                if (node.op === '+' && (Array.isArray(l) || typeof l === 'string') && typeof r === 'number') {
+                    return addPtrOffset(l, Math.trunc(r), node.line);
+                }
+
                 switch (node.op) {
                     case '+':  return l + r;
                     case '-':  return l - r;
@@ -707,28 +2152,39 @@ function executeCProgram(ast) {
                     case '/':
                         if (r === 0) throw new Error(`Line ${node.line}: Division by zero`);
                         return Number.isInteger(l) && Number.isInteger(r) ? Math.trunc(l / r) : l / r;
-                    case '%':  return l % r;
+                    case '%':
+                        if (r === 0) throw new Error(`Line ${node.line}: Modulo by zero`);
+                        return l % r;
                     case '==': return l === r ? 1 : 0;
                     case '!=': return l !== r ? 1 : 0;
                     case '<':  return l < r ? 1 : 0;
                     case '<=': return l <= r ? 1 : 0;
                     case '>':  return l > r ? 1 : 0;
                     case '>=': return l >= r ? 1 : 0;
-                    case '&':  return l & r;
-                    case '|':  return l | r;
-                    case '^':  return l ^ r;
-                    case '<<': return l << r;
-                    case '>>': return l >> r;
+                    case '&':  return (l & r) >>> 0;
+                    case '|':  return (l | r) >>> 0;
+                    case '^':  return (l ^ r) >>> 0;
+                    case '<<': return (l << r) >>> 0;
+                    case '>>': return l < 0 ? (l >> r) : (l >>> r);
                 }
                 return 0;
             }
 
-            case 'Ternary':
-                return evalExpr(node.cond, env) ? evalExpr(node.thenExpr, env) : evalExpr(node.elseExpr, env);
+            case 'Ternary': {
+                const c = evalExpr(node.cond, env);
+                const truthy = (c && c.__ptr) ? c.kind !== 'null' : Boolean(c);
+                return truthy ? evalExpr(node.thenExpr, env) : evalExpr(node.elseExpr, env);
+            }
 
             case 'Assign': {
-                const rhs = evalExpr(node.right, env);
+                let rhs = evalExpr(node.right, env);
+                if (rhs && rhs.__struct) rhs = cloneStruct(rhs);
+
                 const applyOp = (cur, val) => {
+                    if (cur && cur.__ptr && (node.op === '+=' || node.op === '-=')) {
+                        const d = Math.trunc(Number(val) || 0);
+                        return addPtrOffset(cur, node.op === '+=' ? d : -d, node.line);
+                    }
                     switch (node.op) {
                         case '=':   return val;
                         case '+=':  return cur + val;
@@ -736,46 +2192,129 @@ function executeCProgram(ast) {
                         case '*=':  return cur * val;
                         case '/=':  return Number.isInteger(cur) && Number.isInteger(val) ? Math.trunc(cur / val) : cur / val;
                         case '%=':  return cur % val;
-                        case '&=':  return cur & val;
-                        case '|=':  return cur | val;
-                        case '^=':  return cur ^ val;
-                        case '<<=': return cur << val;
-                        case '>>=': return cur >> val;
+                        case '&=':  return (cur & val) >>> 0;
+                        case '|=':  return (cur | val) >>> 0;
+                        case '^=':  return (cur ^ val) >>> 0;
+                        case '<<=': return (cur << val) >>> 0;
+                        case '>>=': return cur < 0 ? (cur >> val) : (cur >>> val);
                         default:    return val;
                     }
                 };
 
                 if (node.left.kind === 'Var') {
                     const scope = lookupVar(env, node.left.name, node.line);
-                    scope[node.left.name] = applyOp(scope[node.left.name], rhs);
-                    return scope[node.left.name];
+                    const vType = scope.__types && scope.__types[node.left.name];
+                    let res = applyOp(scope[node.left.name], rhs);
+                    if (vType && typeof res === 'number') res = castNumericValue(res, vType);
+                    scope[node.left.name] = res;
+                    return res;
+                }
+                if (node.left.kind === 'Unary' && node.left.op === '*') {
+                    const ptr = evalExpr(node.left.expr, env);
+                    const cur = node.op === '=' ? 0 : readPtr(ptr, node.line);
+                    return writePtr(ptr, applyOp(cur, rhs), node.line);
                 }
                 if (node.left.kind === 'Index') {
                     const arr = evalExpr(node.left.target, env);
                     const idx = Math.trunc(evalExpr(node.left.index, env));
-                    arr[idx]  = applyOp(arr[idx] ?? 0, rhs);
+                    if (arr && arr.__ptr) {
+                        const p = addPtrOffset(arr, idx, node.line);
+                        const cur = node.op === '=' ? 0 : readPtr(p, node.line);
+                        return writePtr(p, applyOp(cur, rhs), node.line);
+                    }
+                    arr[idx] = applyOp(arr[idx] ?? 0, rhs);
                     return arr[idx];
+                }
+                if (node.left.kind === 'Member') {
+                    let obj = evalExpr(node.left.target, env);
+                    if (node.left.arrow && obj && obj.__ptr) {
+                        obj = readPtr(obj, node.line);
+                    }
+                    if (!obj || !obj.__struct) {
+                        throw new Error(`Line ${node.line}: Invalid struct member assignment`);
+                    }
+                    obj.__fields[node.left.field] = applyOp(obj.__fields[node.left.field], rhs);
+                    return obj.__fields[node.left.field];
                 }
                 throw new Error(`Line ${node.line}: Invalid assignment target`);
             }
 
             case 'Call': {
                 const args = node.args.map((a) => evalExpr(a, env));
+                // Support calling function pointers stored in variables or struct fields
+                if (node.calleeExpr && node.calleeExpr.kind !== 'Var') {
+                    const fnVal = evalExpr(node.calleeExpr, env);
+                    if (fnVal && fnVal.__fn) {
+                        return invokeFunction(fnVal.__fn, args, node.line);
+                    }
+                    throw new Error(`Line ${node.line}: Called object is not a function`);
+                }
+                if (node.callee && !ast.functions[node.callee]) {
+                    // Check if callee is a local/global function pointer variable
+                    for (let s = env.length - 1; s >= 0; s--) {
+                        if (Object.prototype.hasOwnProperty.call(env[s], node.callee)) {
+                            const v = env[s][node.callee];
+                            if (v && v.__fn) {
+                                return invokeFunction(v.__fn, args, node.line);
+                            }
+                        }
+                    }
+                }
                 return invokeFunction(node.callee, args, node.line);
             }
         }
         return 0;
     }
 
+    function writeStringIntoDest(dest, text, maxBytes, line) {
+        let arr = null;
+        let offset = 0;
+        if (Array.isArray(dest)) {
+            arr = dest;
+        } else if (dest && dest.__ptr) {
+            if (dest.kind === 'elem') { arr = dest.arr; offset = dest.index; }
+            else if (dest.kind === 'heap') {
+                if (dest.block.freed) throw new Error(`Line ${line}: [ASan] Use-after-free in string write`);
+                arr = dest.block.data;
+                offset = dest.offset;
+            } else if (dest.kind === 'var' && Array.isArray(dest.scope[dest.name])) {
+                arr = dest.scope[dest.name];
+            }
+        }
+        if (!arr) return 0;
+        const limit = maxBytes != null ? Math.max(0, maxBytes - 1) : text.length;
+        const copyLen = Math.min(text.length, limit);
+        for (let i = 0; i < copyLen; i++) {
+            arr[offset + i] = text.charCodeAt(i);
+        }
+        if (maxBytes == null || maxBytes > 0) {
+            arr[offset + copyLen] = 0;
+        }
+        return text.length;
+    }
+
     function invokeFunction(name, args, line) {
-        // Built-in C standard library functions
+        // I/O & formatting built-ins
         if (name === 'printf') {
-            const text = formatCPrintf(args[0] ?? '', args.slice(1));
+            const text = formatCPrintf(cValToJSString(args[0] ?? ''), args.slice(1));
             stdoutBuf += text;
             return text.length;
         }
+        if (name === 'snprintf') {
+            const dest = args[0];
+            const size = Math.trunc(Number(args[1]) || 0);
+            const fmt  = cValToJSString(args[2] ?? '');
+            const text = formatCPrintf(fmt, args.slice(3));
+            return writeStringIntoDest(dest, text, size, line);
+        }
+        if (name === 'sprintf') {
+            const dest = args[0];
+            const fmt  = cValToJSString(args[1] ?? '');
+            const text = formatCPrintf(fmt, args.slice(2));
+            return writeStringIntoDest(dest, text, null, line);
+        }
         if (name === 'puts') {
-            const str = String(args[0] ?? '');
+            const str = cValToJSString(args[0] ?? '');
             stdoutBuf += str + '\n';
             return str.length + 1;
         }
@@ -784,31 +2323,194 @@ function executeCProgram(ast) {
             stdoutBuf += ch;
             return ch.charCodeAt(0);
         }
-        if (name === 'strlen') return String(args[0] ?? '').length;
-        if (name === 'strcmp') return String(args[0] ?? '').localeCompare(String(args[1] ?? ''));
+
+        // Dynamic heap built-ins (`malloc`, `calloc`, `realloc`, `free`)
+        if (name === 'malloc') {
+            const bytes = Math.max(1, Math.trunc(Number(args[0]) || 0));
+            const block = { data: new Array(bytes).fill(0), byteSize: bytes, freed: false };
+            return { __ptr: true, kind: 'heap', block, offset: 0, addr: nextAddr += Math.max(16, bytes) };
+        }
+        if (name === 'calloc') {
+            const count = Math.max(1, Math.trunc(Number(args[0]) || 0));
+            const elemSz = Math.max(1, Math.trunc(Number(args[1]) || 1));
+            const total = count * elemSz;
+            const block = { data: new Array(total).fill(0), byteSize: total, freed: false };
+            return { __ptr: true, kind: 'heap', block, offset: 0, addr: nextAddr += Math.max(16, total) };
+        }
+        if (name === 'realloc') {
+            const oldPtr = args[0];
+            const newBytes = Math.max(1, Math.trunc(Number(args[1]) || 0));
+            const newData = new Array(newBytes).fill(0);
+            if (oldPtr && oldPtr.__ptr && oldPtr.kind === 'heap') {
+                if (oldPtr.block.freed) throw new Error(`Line ${line}: [ASan] realloc on freed pointer`);
+                const oldData = oldPtr.block.data;
+                for (let i = 0; i < Math.min(oldData.length, newBytes); i++) {
+                    newData[i] = oldData[i];
+                }
+                oldPtr.block.freed = true;
+            }
+            const block = { data: newData, byteSize: newBytes, freed: false };
+            return { __ptr: true, kind: 'heap', block, offset: 0, addr: nextAddr += Math.max(16, newBytes) };
+        }
+        if (name === 'free') {
+            const ptr = args[0];
+            if (!ptr || (ptr.__ptr && ptr.kind === 'null') || ptr === 0) return 0;
+            if (ptr.__ptr && ptr.kind === 'heap') {
+                if (ptr.block.freed) {
+                    throw new Error(`Line ${line}: [ASan] Double free detected`);
+                }
+                ptr.block.freed = true;
+                return 0;
+            }
+            return 0;
+        }
+
+        // Memory built-ins (`memcpy`, `memset`) — including IEEE-754 float <-> uint32_t type punning!
+        if (name === 'memcpy') {
+            const dst = args[0];
+            const src = args[1];
+            const n   = Math.trunc(Number(args[2]) || 0);
+
+            // Handle scalar pointer-to-scalar pointer (e.g., `memcpy(&bits, &f, sizeof(bits))`)
+            if (dst && dst.__ptr && dst.kind === 'var' && src && src.__ptr && src.kind === 'var') {
+                const dstType = resolveTypeName(dst.scope.__types && dst.scope.__types[dst.name]);
+                const srcType = resolveTypeName(src.scope.__types && src.scope.__types[src.name]);
+                const srcVal  = readPtr(src, line);
+                const buf = new ArrayBuffer(8);
+                const dv  = new DataView(buf);
+                if (srcType === 'float' && (dstType === 'uint32_t' || dstType === 'unsigned int' || dstType === 'int32_t' || dstType === 'int')) {
+                    dv.setFloat32(0, Number(srcVal) || 0, true);
+                    writePtr(dst, dv.getUint32(0, true), line);
+                    return dst;
+                }
+                if ((srcType === 'uint32_t' || srcType === 'unsigned int') && dstType === 'float') {
+                    dv.setUint32(0, (Number(srcVal) || 0) >>> 0, true);
+                    writePtr(dst, dv.getFloat32(0, true), line);
+                    return dst;
+                }
+                writePtr(dst, srcVal && srcVal.__struct ? cloneStruct(srcVal) : srcVal, line);
+                return dst;
+            }
+
+            // Copy between arrays / heap blocks / strings
+            const getBacking = (p) => {
+                if (Array.isArray(p)) return { arr: p, off: 0 };
+                if (typeof p === 'string') return { arr: stringToCharArray(p), off: 0 };
+                if (p && p.__ptr) {
+                    if (p.kind === 'elem') return { arr: p.arr, off: p.index };
+                    if (p.kind === 'heap') return { arr: p.block.data, off: p.offset };
+                    if (p.kind === 'str')  return { arr: stringToCharArray(p.str), off: p.index };
+                    if (p.kind === 'var' && Array.isArray(p.scope[p.name])) return { arr: p.scope[p.name], off: 0 };
+                }
+                return null;
+            };
+            const dB = getBacking(dst);
+            const sB = getBacking(src);
+            if (dB && sB) {
+                for (let i = 0; i < n; i++) {
+                    dB.arr[dB.off + i] = sB.arr[sB.off + i] ?? 0;
+                }
+            }
+            return dst;
+        }
+        if (name === 'memset') {
+            const dst = args[0];
+            const val = Math.trunc(Number(args[1]) || 0) & 0xff;
+            const n   = Math.trunc(Number(args[2]) || 0);
+            if (Array.isArray(dst)) {
+                for (let i = 0; i < n && i < dst.length; i++) dst[i] = val;
+            } else if (dst && dst.__ptr && dst.kind === 'heap') {
+                for (let i = 0; i < n && dst.offset + i < dst.block.data.length; i++) dst.block.data[dst.offset + i] = val;
+            } else if (dst && dst.__ptr && dst.kind === 'elem') {
+                for (let i = 0; i < n; i++) dst.arr[dst.index + i] = val;
+            }
+            return dst;
+        }
+
+        // String & char built-ins
+        if (name === 'strlen') return cValToJSString(args[0] ?? '').length;
+        if (name === 'strcmp') {
+            const a = cValToJSString(args[0] ?? '');
+            const b = cValToJSString(args[1] ?? '');
+            return a === b ? 0 : (a < b ? -1 : 1);
+        }
+        if (name === 'strncmp') {
+            const n = Math.trunc(Number(args[2]) || 0);
+            const a = cValToJSString(args[0] ?? '').slice(0, n);
+            const b = cValToJSString(args[1] ?? '').slice(0, n);
+            return a === b ? 0 : (a < b ? -1 : 1);
+        }
+        if (name === 'strcpy') {
+            writeStringIntoDest(args[0], cValToJSString(args[1] ?? ''), null, line);
+            return args[0];
+        }
+        if (name === 'strncpy') {
+            const n = Math.trunc(Number(args[2]) || 0);
+            writeStringIntoDest(args[0], cValToJSString(args[1] ?? ''), n + 1, line);
+            return args[0];
+        }
+        if (name === 'strcat') {
+            const cur = cValToJSString(args[0] ?? '');
+            const add = cValToJSString(args[1] ?? '');
+            writeStringIntoDest(args[0], cur + add, null, line);
+            return args[0];
+        }
+        if (name === 'atoi') return parseInt(cValToJSString(args[0] ?? ''), 10) || 0;
+        if (name === 'toupper') {
+            const c = Number(args[0]) || 0;
+            return (c >= 97 && c <= 122) ? c - 32 : c;
+        }
+        if (name === 'tolower') {
+            const c = Number(args[0]) || 0;
+            return (c >= 65 && c <= 90) ? c + 32 : c;
+        }
+        if (name === 'isdigit') {
+            const c = Number(args[0]) || 0;
+            return (c >= 48 && c <= 57) ? 1 : 0;
+        }
+        if (name === 'isalpha') {
+            const c = Number(args[0]) || 0;
+            return ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) ? 1 : 0;
+        }
+        if (name === 'isspace') {
+            const c = Number(args[0]) || 0;
+            return (c === 32 || c === 9 || c === 10 || c === 13) ? 1 : 0;
+        }
+
+        // Math built-ins
         if (name === 'abs' || name === 'fabs') return Math.abs(Number(args[0]) || 0);
         if (name === 'sqrt') return Math.sqrt(Number(args[0]) || 0);
         if (name === 'pow') return Math.pow(Number(args[0]) || 0, Number(args[1]) || 0);
+        if (name === 'floor') return Math.floor(Number(args[0]) || 0);
+        if (name === 'ceil') return Math.ceil(Number(args[0]) || 0);
 
         const fn = ast.functions[name];
         if (!fn) {
             throw new Error(`Line ${line}: Implicit or undefined function '${name}'`);
         }
 
-        const localScope = {};
+        const localScope = { __types: {}, __fnName: name };
         fn.params.forEach((p, idx) => {
-            localScope[p.name] = args[idx] ?? 0;
+            let argVal = args[idx] ?? 0;
+            if (argVal && argVal.__struct) {
+                argVal = cloneStruct(argVal); // C passes structs by value
+            }
+            if (p.type && p.type.includes('*') && Array.isArray(argVal)) {
+                argVal = { __ptr: true, kind: 'elem', arr: argVal, index: 0, addr: nextAddr += 8 };
+            }
+            localScope[p.name] = argVal;
+            localScope.__types[p.name] = p.type;
         });
 
         const callEnv = [envRoot, localScope];
-        const res = execStmt(fn.body, callEnv);
+        const res = execStmt(fn.body, callEnv, name);
         if (res && res.type === 'return') {
             return res.value;
         }
         return 0;
     }
 
-    function execStmt(stmt, env) {
+    function execStmt(stmt, env, currentFn = '') {
         if (!stmt) return null;
         tick(stmt.line);
 
@@ -816,12 +2518,16 @@ function executeCProgram(ast) {
             case 'Empty':
                 return null;
 
+            case 'InlineAsm':
+                execInlineAsm(stmt, env);
+                return null;
+
             case 'Block': {
-                const blockScope = {};
+                const blockScope = { __types: {} };
                 env.push(blockScope);
                 try {
                     for (const child of stmt.body) {
-                        const signal = execStmt(child, env);
+                        const signal = execStmt(child, env, currentFn);
                         if (signal) return signal;
                     }
                 } finally {
@@ -832,17 +2538,83 @@ function executeCProgram(ast) {
 
             case 'VarDecl': {
                 const currentScope = env[env.length - 1];
+                if (!currentScope.__types) currentScope.__types = {};
+
                 for (const d of stmt.decls) {
-                    if (d.arraySize !== null || (d.init && d.init.kind === 'ArrayInit')) {
-                        const len   = d.arraySize ? Math.trunc(evalExpr(d.arraySize, env)) : d.init.items.length;
-                        const items = d.init && d.init.kind === 'ArrayInit'
-                            ? d.init.items.map((it) => evalExpr(it, env))
-                            : [];
-                        const arr = new Array(Math.max(len, items.length)).fill(0);
-                        items.forEach((v, idx) => { arr[idx] = v; });
-                        currentScope[d.name] = arr;
+                    currentScope.__types[d.name] = d.baseType;
+
+                    // Static local variable persists across calls
+                    if (stmt.isStatic && currentFn) {
+                        const sKey = `${currentFn}:${d.name}:${stmt.line}`;
+                        if (!Object.prototype.hasOwnProperty.call(staticStore, sKey)) {
+                            const initVal = d.init ? evalExpr(d.init, env) : 0;
+                            staticStore[sKey] = { val: typeof initVal === 'number' ? castNumericValue(initVal, d.baseType) : initVal };
+                        }
+                        // Bind a getter/setter on currentScope pointing directly at staticStore[sKey]
+                        Object.defineProperty(currentScope, d.name, {
+                            enumerable: true,
+                            configurable: true,
+                            get() { return staticStore[sKey].val; },
+                            set(v) { staticStore[sKey].val = v; },
+                        });
+                        lastExprVal = staticStore[sKey].val;
+                        continue;
+                    }
+
+                    if (d.isArray) {
+                        const isCharArr = /\bchar\b/.test(d.baseType) && !d.isPointer;
+                        if (isCharArr && d.init && d.init.kind === 'Literal' && d.init.isString) {
+                            const len = d.arraySize ? Math.trunc(evalExpr(d.arraySize, env)) : d.init.value.length + 1;
+                            currentScope[d.name] = stringToCharArray(d.init.value, len);
+                        } else {
+                            const initItems = d.init && d.init.kind === 'InitList'
+                                ? d.init.items.map((it) => {
+                                    if (it.kind === 'InitList') {
+                                        const st = createStructInstance(d.baseType, it, env);
+                                        return st !== null ? st : it.items.map((sub) => evalExpr(sub, env));
+                                    }
+                                    return evalExpr(it, env);
+                                })
+                                : [];
+                            const len = d.arraySize ? Math.trunc(evalExpr(d.arraySize, env)) : initItems.length;
+                            const arr = new Array(Math.max(len, initItems.length)).fill(0);
+                            if (isCharArr) arr.__isCharArray = true;
+                            for (let k = 0; k < arr.length; k++) {
+                                if (k < initItems.length) {
+                                    arr[k] = initItems[k];
+                                } else {
+                                    const st = createStructInstance(d.baseType, null, env);
+                                    if (st !== null) arr[k] = st;
+                                }
+                            }
+                            currentScope[d.name] = arr;
+                        }
+                    } else if (!d.isPointer && (resolveTypeName(d.baseType).startsWith('struct ') || resolveTypeName(d.baseType).startsWith('union '))) {
+                        if (d.init && d.init.kind === 'InitList') {
+                            currentScope[d.name] = createStructInstance(d.baseType, d.init, env);
+                        } else if (d.init) {
+                            const v = evalExpr(d.init, env);
+                            currentScope[d.name] = (v && v.__struct) ? cloneStruct(v) : v;
+                        } else {
+                            currentScope[d.name] = createStructInstance(d.baseType, null, env);
+                        }
                     } else {
-                        currentScope[d.name] = d.init ? evalExpr(d.init, env) : 0;
+                        let val = d.init ? evalExpr(d.init, env) : (d.isPointer ? { __ptr: true, kind: 'null', addr: 0 } : 0);
+                        if (d.isPointer && Array.isArray(val)) {
+                            val = { __ptr: true, kind: 'elem', arr: val, index: 0, addr: nextAddr += 8 };
+                        } else if (d.isPointer && typeof val === 'string') {
+                            val = { __ptr: true, kind: 'str', str: val, index: 0, addr: nextAddr += 8 };
+                        } else if (d.isPointer && val && val.__ptr && val.kind === 'heap') {
+                            const pointee = d.baseType.replace(/\s*\*\s*/g, ' ').trim();
+                            const resolved = resolveTypeName(pointee);
+                            if ((resolved.startsWith('struct ') || resolved.startsWith('union ')) && val.block.data[val.offset] === 0) {
+                                const inst = createStructInstance(pointee, null, env);
+                                if (inst) val.block.data[val.offset] = inst;
+                            }
+                        } else if (typeof val === 'number') {
+                            val = castNumericValue(val, d.baseType);
+                        }
+                        currentScope[d.name] = val;
                     }
                     lastExprVal = currentScope[d.name];
                 }
@@ -853,17 +2625,47 @@ function executeCProgram(ast) {
                 lastExprVal = evalExpr(stmt.expr, env);
                 return null;
 
-            case 'If':
-                if (evalExpr(stmt.cond, env)) {
-                    return execStmt(stmt.thenBranch, env);
+            case 'If': {
+                const c = evalExpr(stmt.cond, env);
+                const truthy = (c && c.__ptr) ? c.kind !== 'null' : Boolean(c);
+                if (truthy) {
+                    return execStmt(stmt.thenBranch, env, currentFn);
                 } else if (stmt.elseBranch) {
-                    return execStmt(stmt.elseBranch, env);
+                    return execStmt(stmt.elseBranch, env, currentFn);
                 }
                 return null;
+            }
+
+            case 'Switch': {
+                const targetVal = evalExpr(stmt.disc, env);
+                let matchedIdx = -1;
+                let defaultIdx = -1;
+                stmt.cases.forEach((c, idx) => {
+                    if (c.isDefault) {
+                        defaultIdx = idx;
+                    } else if (matchedIdx === -1 && evalExpr(c.testExpr, env) === targetVal) {
+                        matchedIdx = idx;
+                    }
+                });
+                const startIdx = matchedIdx !== -1 ? matchedIdx : defaultIdx;
+                if (startIdx === -1) return null;
+                for (let i = startIdx; i < stmt.cases.length; i++) {
+                    for (const child of stmt.cases[i].stmts) {
+                        const sig = execStmt(child, env, currentFn);
+                        if (sig) {
+                            if (sig.type === 'break') return null;
+                            return sig;
+                        }
+                    }
+                }
+                return null;
+            }
 
             case 'While':
-                while (evalExpr(stmt.cond, env)) {
-                    const sig = execStmt(stmt.body, env);
+                while (true) {
+                    const c = evalExpr(stmt.cond, env);
+                    if (!((c && c.__ptr) ? c.kind !== 'null' : Boolean(c))) break;
+                    const sig = execStmt(stmt.body, env, currentFn);
                     if (sig) {
                         if (sig.type === 'break') break;
                         if (sig.type === 'continue') continue;
@@ -874,25 +2676,31 @@ function executeCProgram(ast) {
 
             case 'DoWhile':
                 do {
-                    const sig = execStmt(stmt.body, env);
+                    const sig = execStmt(stmt.body, env, currentFn);
                     if (sig) {
                         if (sig.type === 'break') break;
                         if (sig.type === 'continue') continue;
                         return sig;
                     }
-                } while (evalExpr(stmt.cond, env));
+                    const c = evalExpr(stmt.cond, env);
+                    if (!((c && c.__ptr) ? c.kind !== 'null' : Boolean(c))) break;
+                } while (true);
                 return null;
 
             case 'For': {
-                const forScope = {};
+                const forScope = { __types: {} };
                 env.push(forScope);
                 try {
                     if (stmt.init) {
-                        if (stmt.init.kind === 'VarDecl') execStmt(stmt.init, env);
+                        if (stmt.init.kind === 'VarDecl') execStmt(stmt.init, env, currentFn);
                         else evalExpr(stmt.init, env);
                     }
-                    while (stmt.cond ? evalExpr(stmt.cond, env) : 1) {
-                        const sig = execStmt(stmt.body, env);
+                    while (true) {
+                        if (stmt.cond) {
+                            const c = evalExpr(stmt.cond, env);
+                            if (!((c && c.__ptr) ? c.kind !== 'null' : Boolean(c))) break;
+                        }
+                        const sig = execStmt(stmt.body, env, currentFn);
                         if (sig) {
                             if (sig.type === 'break') break;
                             if (sig.type !== 'continue') return sig;
@@ -917,11 +2725,11 @@ function executeCProgram(ast) {
         return null;
     }
 
-    const envRoot = {};
+    const envRoot = { __types: {} };
     const topEnv  = [envRoot];
 
     for (const stmt of ast.topStatements) {
-        execStmt(stmt, topEnv);
+        execStmt(stmt, topEnv, '');
     }
 
     if (ast.functions.main) {
@@ -1575,16 +3383,21 @@ async function evaluateVimTarget(allLines, cursorRow, language) {
         }
     }
 
-    // Evaluate C buffer up to cursorRow (or full buffer if cursor is inside `main` / a function)
+    // Evaluate full C buffer first (matching Java/Odin runners), falling back to slice up to cursorRow
     try {
-        const sliceSource = allLines.slice(0, cursorRow + 1).join('\n');
+        const fullSource = allLines.join('\n');
         let result;
         try {
-            const ast = parseCProgram(tokenizeC(preprocessCCode(sliceSource)));
+            const ast = parseCProgram(tokenizeC(preprocessCCode(fullSource)));
             result = executeCProgram(ast);
-        } catch {
-            const ast = parseCProgram(tokenizeC(preprocessCCode(allLines.join('\n'))));
-            result = executeCProgram(ast);
+        } catch (fullErr) {
+            const sliceSource = allLines.slice(0, cursorRow + 1).join('\n');
+            try {
+                const ast = parseCProgram(tokenizeC(preprocessCCode(sliceSource)));
+                result = executeCProgram(ast);
+            } catch {
+                throw fullErr;
+            }
         }
 
         const printed = result.outLines.join(' | ');

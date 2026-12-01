@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Learn C by Projects</title>
+  <link rel="stylesheet" href="c.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <!-- header: title + subtitle, with links to bookmarks and back to the skillset page -->
+  <div class="header">
+    <div class="header-titles">
+      <h1>Learn C by Projects</h1>
+      <span class="subtitle">Hands-on projects built with native C, gcc/clang, gdb/lldb, and manual memory.</span>
+    </div>
+    <div class="header-links">
+      <a class="back" href="bookmarks/">🔖 Bookmarks</a>
+      <a class="back" href="../../skillset.html">← skillset</a>
+    </div>
+  </div>
+
+  <!-- search box + category/status filters + result count -->
+  <div class="controls">
+    <input type="text" id="search" placeholder="Search projects, categories, status..." />
+    <select id="catFilter">
+      <option value="">All categories</option>
+      <option value="fundamentals">Fundamentals</option>
+      <option value="memory">Memory &amp; Pointers</option>
+      <option value="systems">Systems</option>
+      <option value="io">I/O &amp; Files</option>
+      <option value="asm">Assembly</option>
+    </select>
+    <select id="statusFilter">
+      <option value="">All statuses</option>
+      <option value="completed">Completed</option>
+      <option value="inprogress">In progress</option>
+      <option value="planned">Planned</option>
+    </select>
+    <span class="count" id="count"></span>
+  </div>
+
+  <!-- the list of C projects, filled in by c.js -->
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Project</th>
+          <th>Category</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="no-results" id="noResults" style="display:none;">No projects match.</div>
+
+</div>
+
+<script src="c-data.js"></script>
+<script src="c.js"></script>
+</body>
+</html>

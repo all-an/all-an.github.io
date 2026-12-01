@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Text Adventure RPG in C — Learn C by Projects</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top-links">
+    <a class="back" href="../c.html">← Learn C by Projects</a>
+    <a class="back" href="../bookmarks/">🔖 Bookmarks</a>
+  </div>
+
+  <h1>Text Adventure RPG in C</h1>
+  <div class="meta">
+    <span class="badge badge-cat">Fundamentals</span>
+    <span class="badge" id="statusBadge"></span>
+  </div>
+
+  <!-- lets the visitor override this project's status; saved to localStorage
+       so it persists and is picked up by the projects list -->
+  <div class="actions">
+    <button id="markDone">Mark done</button>
+    <button id="markPlanned">Mark planned</button>
+    <button id="markInProgress">Mark in progress</button>
+  </div>
+
+  <p class="desc">A text adventure RPG built the real C way: plain <code>gcc</code>/<code>clang</code>, native machine code, structs and pointers, manual heap memory, function-pointer polymorphism, sanitizers, and <code>gdb</code> on Linux and macOS — no IDE required.</p>
+
+  <!-- Step 1 -->
+  <section class="step" id="step-1">
+    <div class="step-head">
+      <h2>Step 1 — Verify your toolchain (gcc/clang, gdb &amp; make)</h2>
+      <button class="bookmark-btn" data-step="step-1" data-title="Verify your toolchain (gcc/clang, gdb & make)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Every step compiles straight to a native executable with <code>gcc</code> or <code>clang</code> (often aliased as <code>cc</code>), Step 5 steps through live memory with <code>gdb</code>, and Step 17 automates the build with <code>make</code>. Check what is already installed:</p>
+    <pre><code>cc --version
+gdb --version
+make --version</code></pre>
+    <p>On <strong>Linux</strong> (Debian/Ubuntu, Fedora, Arch), install the full C toolchain and GNU Debugger from your package manager:</p>
+    <pre><code># Debian / Ubuntu
+sudo apt update &amp;&amp; sudo apt install -y build-essential gdb
+
+# Fedora
+sudo dnf install -y gcc make gdb
+
+# Arch Linux
+sudo pacman -S --needed base-devel gdb</code></pre>
+    <p>On <strong>macOS</strong>, install Apple's Command Line Tools (gives you <code>clang</code>, <code>cc</code>, <code>make</code>, and <code>lldb</code>), and install <code>gdb</code> via Homebrew if you are on an Intel Mac:</p>
+    <pre><code>xcode-select --install
+brew install gdb</code></pre>
+    <details class="explain">
+      <summary>Linux vs macOS: gcc, clang, gdb &amp; Apple Silicon</summary>
+      <p>On Linux, <code>cc</code> is usually <code>gcc</code> and <code>gdb</code> works immediately after installation. On macOS, <code>gcc</code> is symlinked to Apple <code>clang</code> (which accepts the exact same flags used throughout this project: <code>-Wall -Wextra -std=c11 -g -O0 -fsanitize=address,undefined</code>). For debugging on macOS: Intel Macs can run Homebrew's <code>gdb</code> once you code-sign it (covered step-by-step in Step 5). Apple Silicon (M1/M2/M3/M4) Macs cannot run native GNU <code>gdb</code> because GDB has no <code>aarch64-darwin</code> target — Step 5 shows both the exact <code>lldb</code> equivalents and how to run real Linux <code>gdb</code> inside a lightweight container.</p>
+    </details>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step" id="step-2">
+    <div class="step-head">
+      <h2>Step 2 — Hello World, compiled to native machine code</h2>
+      <button class="bookmark-btn" data-step="step-2" data-title="Hello World, compiled to native machine code" title="Bookmark this step">☆</button>
+    </div>
+    <p>Every step in this project lives in one file, <code>adventure.c</code>. Start with the same greet / test / dispatch shape so your program can both run and self-test from day one:</p>
+    <pre><code class="language-c">#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+static const char *greet(void) {
+    return "Hello, World!";
+}
+
+static void test_greet(void) {
+    const char *result = greet();
+    if (strcmp(result, "Hello, World!") == 0) {
+        printf("[pass] test_greet\n");
+    } else {
+        printf("[fail] test_greet: got \"%s\"\n", result);
+    }
+}
+
+static void run_tests(void) {
+    test_greet();
+}
+
+int main(int argc, char *argv[]) {
+    if (argc &gt; 1 &amp;&amp; strcmp(argv[1], "test") == 0) {
+        run_tests();
+        return 0;
+    }
+    printf("%s\n", greet());
+    return 0;
+}</code></pre>
+    <p>Compile with strict warnings enabled, then run the native binary directly:</p>
+    <pre><code>cc -Wall -Wextra -std=c11 -o adventure adventure.c
+./adventure
+./adventure test</code></pre>
+    <details class="explain">
+      <summary>Why "./adventure" exists here (unlike Java's bytecode)</summary>
+      <p>The C compiler preprocesses, compiles, assembles, and links <code>adventure.c</code> directly into an OS-native binary (ELF on Linux, Mach-O on macOS) containing real CPU instructions. There is no virtual machine in the middle — the OS kernel maps your binary into memory and jumps straight to its entry point. <code>-Wall -Wextra</code> turns on essential compiler warnings so bugs get caught before the program ever runs.</p>
+    </details>
+    <details class="explain">
+      <summary>Why strcmp(a, b) == 0 instead of a == b</summary>
+      <p>In C, strings are pointers to null-terminated <code>char</code> arrays. Writing <code>argv[1] == "test"</code> compares two <em>memory addresses</em>, not their characters — it will almost always be false. <code>strcmp</code> walks both strings byte by byte until <code>'\0'</code> and returns <code>0</code> when every byte matches.</p>
+    </details>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step" id="step-3">
+    <div class="step-head">
+      <h2>Step 3 — Structs &amp; stack values: Player as a C struct</h2>
+      <button class="bookmark-btn" data-step="step-3" data-title="Structs & stack values: Player as a C struct" title="Bookmark this step">☆</button>
+    </div>
+    <p>C has no <code>class</code> keyword — data is grouped in a <code>struct</code>. Wrap it in <code>typedef</code> so you can write <code>Player</code> instead of repeating <code>struct Player</code> everywhere:</p>
+    <pre><code class="language-c">typedef struct {
+    int health;
+    int gold;
+} Player;</code></pre>
+    <p>Add a <code>demo()</code> that creates a <code>Player</code> directly on the stack — no <code>new</code>, no heap allocation, no garbage collector:</p>
+    <pre><code class="language-c">static void demo(void) {
+    Player player = { .health = 100, .gold = 0 };
+    player.gold += 10;
+    printf("Health: %d, Gold: %d (sizeof=%zu bytes)\n",
+           player.health, player.gold, sizeof(player));
+}</code></pre>
+    <pre><code>cc -Wall -Wextra -std=c11 -o adventure adventure.c
+./adventure</code></pre>
+    <details class="explain">
+      <summary>Stack value vs Java's heap object</summary>
+      <p><code>Player player</code> reserves 8 contiguous bytes (two 4-byte <code>int</code>s) right inside <code>demo()</code>'s stack frame. When <code>demo()</code> returns, the stack pointer moves back and those bytes are gone in a single CPU instruction. Designated initializers (<code>.health = 100</code>) also zero-fill any fields you omit, protecting you from reading uninitialized stack garbage (which is Undefined Behavior in C).</p>
+    </details>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="step" id="step-4">
+    <div class="step-head">
+      <h2>Step 4 — Pointers &amp; init functions (Player * and -&gt;)</h2>
+      <button class="bookmark-btn" data-step="step-4" data-title="Pointers & init functions (Player * and ->)" title="Bookmark this step">☆</button>
+    </div>
+    <p>C passes every argument <strong>by value</strong> — passing a <code>Player</code> copies the entire struct, so changes inside a function would vanish on return. To initialize or mutate a caller's <code>Player</code>, pass its memory address with <code>&amp;</code> and accept a pointer <code>Player *</code>:</p>
+    <pre><code class="language-c">static void player_init(Player *p, int health, int gold) {
+    p-&gt;health = health;
+    p-&gt;gold = gold;
+}
+
+static void demo(void) {
+    Player player;
+    player_init(&amp;player, 100, 0);
+    player.gold += 10;
+    printf("Health: %d, Gold: %d\n", player.health, player.gold);
+}</code></pre>
+    <pre><code>cc -Wall -Wextra -std=c11 -o adventure adventure.c
+./adventure</code></pre>
+    <details class="explain">
+      <summary>p-&gt;health is shorthand for (*p).health</summary>
+      <p><code>&amp;player</code> yields the memory address of <code>player</code> (type <code>Player *</code>). Inside <code>player_init</code>, <code>*p</code> dereferences that address to reach the actual struct, and <code>p-&gt;health</code> is clean syntax for <code>(*p).health</code>. Notice there is no hidden <code>this</code> pointer — in C, you pass the receiver explicitly as the first argument.</p>
+    </details>
+  </section>
+
+  <!-- Step 5 -->
+  <section class="step" id="step-5">
+    <div class="step-head">
+      <h2>Step 5 — Debugging with GDB on Linux and macOS</h2>
+      <button class="bookmark-btn" data-step="step-5" data-title="Debugging with GDB on Linux and macOS" title="Bookmark this step">☆</button>
+    </div>
+    <p>Always compile debug builds with <code>-g -O0</code>: <code>-g</code> embeds DWARF source lines, symbol names, and struct layouts inside the binary, and <code>-O0</code> disables optimizations so local variables aren't folded away into registers before you can inspect them:</p>
+    <pre><code>cc -Wall -Wextra -std=c11 -g -O0 -o adventure adventure.c</code></pre>
+    <p>Launch <code>gdb</code> with <code>--args</code> so it passes <code>test</code> to your program, set a breakpoint on <code>test_greet</code>, and walk through live execution and raw memory:</p>
+    <pre><code>gdb --args ./adventure test</code></pre>
+    <pre><code>(gdb) break test_greet
+Breakpoint 1 at 0x11a9: file adventure.c, line 9.
+
+(gdb) run
+Starting program: ./adventure test
+Breakpoint 1, test_greet () at adventure.c:9
+9           const char *result = greet();
+
+(gdb) next
+10          if (strcmp(result, "Hello, World!") == 0) {
+
+(gdb) print result
+$1 = 0x555555556004 "Hello, World!"
+
+(gdb) x/14cb result
+0x555555556004: 72 'H'  101 'e' 108 'l' 108 'l' 111 'o' 44 ','  32 ' '  87 'W'
+0x55555555600c: 111 'o' 114 'r' 108 'l' 100 'd' 33 '!'  0 '\0'
+
+(gdb) info locals
+result = 0x555555556004 "Hello, World!"
+
+(gdb) backtrace
+#0  test_greet () at adventure.c:10
+#1  0x0000555555555210 in run_tests () at adventure.c:18
+#2  0x0000555555555245 in main (argc=2, argv=0x7fffffffde58) at adventure.c:23
+
+(gdb) continue
+[pass] test_greet
+[Inferior 1 (process 4182) exited normally]
+
+(gdb) quit</code></pre>
+    <details class="explain">
+      <summary>GDB on Linux — works out of the box (+ TUI &amp; ptrace notes)</summary>
+      <p>On Linux, <code>gdb --args ./adventure test</code> works immediately with zero extra setup. Try <code>gdb -tui --args ./adventure test</code> (or press <code>Ctrl+X</code> then <code>A</code> inside GDB) to split the terminal into a live source viewer above the command prompt. If you ever attach to an already-running process with <code>gdb -p &lt;pid&gt;</code> and get <code>Operation not permitted</code>, Linux's Yama security module is restricting <code>ptrace</code> — run <code>sudo sysctl kernel.yama.ptrace_scope=0</code> for the session or launch the binary directly under GDB.</p>
+    </details>
+    <details class="explain">
+      <summary>GDB on macOS (Intel) — codesigning &amp; ~/.gdbinit setup</summary>
+      <p>macOS's Darwin kernel refuses to let an unsigned binary control another process via Mach <code>task_for_pid()</code>, so a fresh <code>brew install gdb</code> will fail with <code>Unable to find Mach task port</code> until you sign it once:</p>
+      <p>1) Open <strong>Keychain Access</strong> → Menu <em>Certificate Assistant → Create a Certificate...</em> → Name: <code>gdb-cert</code>, Identity Type: <code>Self Signed Root</code>, Certificate Type: <code>Code Signing</code>, check <em>Let me override defaults</em> → place it in the <strong>System</strong> keychain, then double-click it and set <em>Trust → Code Signing → Always Trust</em>.</p>
+      <p>2) Create an entitlements file <code>gdb-entitlement.xml</code> with <code>com.apple.security.cs.debugger</code> set to <code>&lt;true/&gt;</code> and sign GDB:</p>
+      <pre><code>codesign --entitlements gdb-entitlement.xml -fs gdb-cert "$(which gdb)"
+sudo killall taskgated</code></pre>
+      <p>3) Disable macOS's shell wrapper startup hang by adding one line to <code>~/.gdbinit</code>:</p>
+      <pre><code>echo "set startup-with-shell off" &gt;&gt; ~/.gdbinit</code></pre>
+      <p>After that, <code>gdb --args ./adventure test</code> launches cleanly on Intel macOS.</p>
+    </details>
+    <details class="explain">
+      <summary>Debugging on Apple Silicon macOS (M1/M2/M3/M4) — lldb parity &amp; Linux GDB</summary>
+      <p>GNU GDB does not natively support <code>aarch64-darwin</code> (Apple Silicon). You have two great paths on M-series Macs:</p>
+      <p><strong>Option A (native, zero setup):</strong> Use Apple's built-in <code>lldb</code> — it ships with Xcode CLI tools and shares almost every GDB command shortcut:</p>
+      <pre><code>lldb -- ./adventure test
+(lldb) b test_greet         # same as gdb: break test_greet
+(lldb) r                    # same as gdb: run
+(lldb) n                    # same as gdb: next (s = step)
+(lldb) p result             # same as gdb: print result
+(lldb) x/14cb result        # GDB-style memory examine works in lldb too!
+(lldb) frame variable       # same as gdb: info locals
+(lldb) bt                   # same as gdb: backtrace
+(lldb) c                    # same as gdb: continue</code></pre>
+      <p><strong>Option B (real GNU GDB on Apple Silicon):</strong> Run an arm64 Linux container (Docker / OrbStack / Lima) with <code>--cap-add=SYS_PTRACE --security-opt seccomp=unconfined</code> and use real Linux <code>gdb</code> inside it.</p>
+    </details>
+    <details class="explain">
+      <summary>Essential GDB commands worth memorizing</summary>
+      <p><code>b fn</code> / <code>b file.c:42</code> sets breakpoints. <code>n</code> steps over a line, <code>s</code> steps into a function, <code>fin</code> finishes the current function. <code>p expr</code> prints any C expression (including dereferencing structs: <code>p *player</code>). <code>x/16xb ptr</code> dumps 16 bytes in hex starting at <code>ptr</code> — notice how <code>x/14cb result</code> above proved the invisible <code>0 '\0'</code> null terminator at the end of <code>"Hello, World!"</code>. <code>watch player.gold</code> pauses execution the exact instant a variable's memory changes.</p>
+    </details>
+  </section>
+
+  <!-- Step 6 -->
+  <section class="step" id="step-6">
+    <div class="step-head">
+      <h2>Step 6 — Reading player input safely with fgets</h2>
+      <button class="bookmark-btn" data-step="step-6" data-title="Reading player input safely with fgets" title="Bookmark this step">☆</button>
+    </div>
+    <p>Never use <code>gets()</code> (removed in C11 because it overflows buffers unconditionally) and avoid bare <code>scanf("%s", buf)</code> for interactive lines. Use <code>fgets(buf, sizeof(buf), in)</code>, which guarantees it never writes past the buffer and always null-terminates. Passing <code>FILE *in</code> as a parameter lets tests supply a temporary in-memory stream via <code>tmpfile()</code>:</p>
+    <pre><code class="language-c">static void trim_inplace(char *s) {
+    size_t len = strlen(s);
+    while (len &gt; 0 &amp;&amp; isspace((unsigned char)s[len - 1])) {
+        s[--len] = '\0';
+    }
+    size_t start = 0;
+    while (s[start] != '\0' &amp;&amp; isspace((unsigned char)s[start])) {
+        start++;
+    }
+    if (start &gt; 0) {
+        memmove(s, s + start, len - start + 1);
+    }
+}
+
+static void ask_name(FILE *in, char *out, size_t out_sz) {
+    char name[64];
+    printf("What is your name, adventurer? ");
+    if (!fgets(name, sizeof(name), in)) {
+        snprintf(out, out_sz, "Welcome, stranger!");
+        return;
+    }
+    trim_inplace(name);
+    if (name[0] == '\0') {
+        snprintf(out, out_sz, "Welcome, stranger!");
+    } else {
+        snprintf(out, out_sz, "Welcome, %s!", name);
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Why the (unsigned char) cast inside isspace() matters</summary>
+      <p>On most platforms <code>char</code> is signed (<code>-128..127</code>). Passing a negative value (other than <code>EOF</code>) to <code>&lt;ctype.h&gt;</code> functions like <code>isspace</code> or <code>tolower</code> is <strong>Undefined Behavior</strong> according to the C standard. Casting to <code>(unsigned char)</code> first guarantees a valid <code>0..255</code> byte.</p>
+    </details>
+    <details class="explain">
+      <summary>Why memmove instead of memcpy for overlapping shifts</summary>
+      <p>When trimming leading spaces, the destination <code>s</code> and source <code>s + start</code> overlap inside the same array. Calling <code>memcpy</code> on overlapping memory is Undefined Behavior; <code>memmove</code> handles overlap safely.</p>
+    </details>
+  </section>
+
+  <!-- Step 7 -->
+  <section class="step" id="step-7">
+    <div class="step-head">
+      <h2>Step 7 — Conditionals &amp; the game loop</h2>
+      <button class="bookmark-btn" data-step="step-7" data-title="Conditionals & the game loop" title="Bookmark this step">☆</button>
+    </div>
+    <p>The game loop reads one command line per turn into a fixed <code>char line[128]</code> buffer, trims and lowercases it, and stops on <code>"quit"</code> or EOF (<code>Ctrl+D</code> on Linux/macOS):</p>
+    <pre><code class="language-c">static void lowercase_inplace(char *s) {
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        s[i] = (char)tolower((unsigned char)s[i]);
+    }
+}
+
+static void play_loop(FILE *in, Player *player) {
+    bool running = true;
+    char line[128];
+    while (running) {
+        printf("&gt; ");
+        if (!fgets(line, sizeof(line), in)) {
+            break;
+        }
+        trim_inplace(line);
+        lowercase_inplace(line);
+        if (strcmp(line, "quit") == 0) {
+            running = false;
+        } else if (strcmp(line, "look") == 0) {
+            printf("You stand at the mouth of a dark cave.\n");
+        } else {
+            printf("You can't do that here.\n");
+        }
+    }
+    printf("Farewell, adventurer.\n");
+}</code></pre>
+    <details class="explain">
+      <summary>Checking fgets() return value handles piped input &amp; EOF</summary>
+      <p><code>fgets</code> returns <code>NULL</code> on end-of-file or read error. Breaking out immediately prevents an infinite loop when the player presses <code>Ctrl+D</code> or pipes a script into <code>./adventure</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 8 -->
+  <section class="step" id="step-8">
+    <div class="step-head">
+      <h2>Step 8 — Functions: separating game logic from stdout</h2>
+      <button class="bookmark-btn" data-step="step-8" data-title="Functions: separating game logic from stdout" title="Bookmark this step">☆</button>
+    </div>
+    <p>In Java, <code>respondTo()</code> returns a freshly allocated <code>String</code>. In C, the clean, leak-free idiom is <strong>caller-owned output buffers</strong>: the caller passes <code>char *out, size_t out_sz</code>, and the function writes into it with <code>snprintf</code>:</p>
+    <pre><code class="language-c">static void respond_to(const char *command, Player *player,
+                       char *out, size_t out_sz) {
+    if (strcmp(command, "look") == 0) {
+        snprintf(out, out_sz, "You stand at the mouth of a dark cave.");
+    } else if (strcmp(command, "help") == 0) {
+        snprintf(out, out_sz, "Commands: look, help, quit");
+    } else {
+        snprintf(out, out_sz, "You can't do that here. Type 'help' for options.");
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Why caller-owned buffers beat returning malloc'd strings</summary>
+      <p>If <code>respond_to()</code> returned a <code>malloc</code>'d string on every turn, every single caller and test would have to remember to <code>free()</code> it. Writing into a caller-provided stack buffer <code>char reply[512]</code> does zero heap allocations, never leaks, and makes unit testing trivial (<code>strcmp(reply, ...)</code>).</p>
+    </details>
+  </section>
+
+  <!-- Step 9 -->
+  <section class="step" id="step-9">
+    <div class="step-head">
+      <h2>Step 9 — Arrays &amp; Dynamic Heap Inventory (malloc, realloc &amp; free)</h2>
+      <button class="bookmark-btn" data-step="step-9" data-title="Arrays & Dynamic Heap Inventory (malloc, realloc & free)" title="Bookmark this step">☆</button>
+    </div>
+    <p>C has no <code>ArrayList</code> — you build one in ~20 lines using a struct holding a heap pointer, current <code>count</code>, and allocated <code>capacity</code>. Doubling capacity with <code>realloc</code> gives amortized O(1) appends, and <code>player_destroy()</code> frees every owned string and the backing array:</p>
+    <pre><code class="language-c">typedef struct {
+    char **items;
+    size_t count;
+    size_t capacity;
+} Inventory;
+
+static char *dup_string(const char *s) {
+    size_t len = strlen(s) + 1;
+    char *copy = (char *)malloc(len);
+    if (copy) {
+        memcpy(copy, s, len);
+    }
+    return copy;
+}
+
+static GameError inventory_add(Inventory *inv, const char *item) {
+    if (inv-&gt;count == inv-&gt;capacity) {
+        size_t new_cap = inv-&gt;capacity == 0 ? 4 : inv-&gt;capacity * 2;
+        char **grown = (char **)realloc(inv-&gt;items, new_cap * sizeof(char *));
+        if (!grown) return ERR_ALLOC;
+        inv-&gt;items = grown;
+        inv-&gt;capacity = new_cap;
+    }
+    char *copy = dup_string(item);
+    if (!copy) return ERR_ALLOC;
+    inv-&gt;items[inv-&gt;count++] = copy;
+    return ERR_OK;
+}
+
+static void player_destroy(Player *p) {
+    for (size_t i = 0; i &lt; p-&gt;pack.count; i++) {
+        free(p-&gt;pack.items[i]);
+    }
+    free(p-&gt;pack.items);
+    p-&gt;pack.items = NULL;
+    p-&gt;pack.count = 0;
+    p-&gt;pack.capacity = 0;
+}</code></pre>
+    <details class="explain">
+      <summary>Why you assign realloc() to a temporary pointer first</summary>
+      <p>Writing <code>inv-&gt;items = realloc(inv-&gt;items, ...)</code> is a classic C bug: if <code>realloc</code> fails and returns <code>NULL</code>, you just overwrote the only pointer to your existing memory and leaked it permanently. Assigning to <code>grown</code> first preserves <code>inv-&gt;items</code> on failure.</p>
+    </details>
+  </section>
+
+  <!-- Step 10 -->
+  <section class="step" id="step-10">
+    <div class="step-head">
+      <h2>Step 10 — C Strings: splitting commands into verb and noun</h2>
+      <button class="bookmark-btn" data-step="step-10" data-title="C Strings: splitting commands into verb and noun" title="Bookmark this step">☆</button>
+    </div>
+    <p>Commands like <code>"take rusty key"</code> have a single-word verb and an optional multi-word noun. Copy the input into a scratch buffer so you never mutate a <code>const char *</code> literal, scan past the first whitespace run, and split cleanly into two bounded output buffers:</p>
+    <pre><code class="language-c">static void parse_command(const char *input, char *verb, size_t verb_sz,
+                          char *noun, size_t noun_sz) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "%s", input);
+    trim_inplace(buf);
+
+    size_t i = 0;
+    while (buf[i] != '\0' &amp;&amp; !isspace((unsigned char)buf[i])) {
+        i++;
+    }
+    size_t vlen = i &lt; verb_sz - 1 ? i : verb_sz - 1;
+    memcpy(verb, buf, vlen);
+    verb[vlen] = '\0';
+
+    while (buf[i] != '\0' &amp;&amp; isspace((unsigned char)buf[i])) {
+        i++;
+    }
+    snprintf(noun, noun_sz, "%s", buf + i);
+}</code></pre>
+    <details class="explain">
+      <summary>Why avoid strtok() here</summary>
+      <p><code>strtok()</code> mutates the input string in-place and stores hidden global static state between calls — it isn't thread-safe, can't be nested, and splits every space instead of splitting only once into <code>verb</code> + rest-of-line <code>noun</code>. A 15-line manual scan is clearer, safer, and reentrant.</p>
+    </details>
+  </section>
+
+  <!-- Step 11 -->
+  <section class="step" id="step-11">
+    <div class="step-head">
+      <h2>Step 11 — Enums &amp; Lookup Tables: verbs, directions &amp; states</h2>
+      <button class="bookmark-btn" data-step="step-11" data-title="Enums & Lookup Tables: verbs, directions & states" title="Bookmark this step">☆</button>
+    </div>
+    <p>Replace string comparisons scattered across your code with three <code>enum</code> types — <code>Verb</code>, <code>Direction</code>, and <code>GameState</code> — mapped from user input via compact <code>static const</code> lookup tables:</p>
+    <pre><code class="language-c">typedef enum {
+    VERB_LOOK, VERB_GO, VERB_TAKE, VERB_DROP,
+    VERB_INVENTORY, VERB_MAP, VERB_SAVE, VERB_LOAD,
+    VERB_HELP, VERB_UNKNOWN
+} Verb;
+
+typedef enum {
+    DIR_NORTH = 0, DIR_SOUTH = 1, DIR_EAST = 2, DIR_WEST = 3, DIR_NONE = -1
+} Direction;
+
+typedef enum { STATE_PLAYING, STATE_QUIT, STATE_WON } GameState;
+
+static Verb verb_from_input(const char *text) {
+    static const struct { const char *name; Verb verb; } TABLE[] = {
+        { "look", VERB_LOOK }, { "go", VERB_GO }, { "take", VERB_TAKE },
+        { "drop", VERB_DROP }, { "inventory", VERB_INVENTORY },
+        { "map", VERB_MAP },   { "save", VERB_SAVE }, { "load", VERB_LOAD },
+        { "help", VERB_HELP },
+    };
+    char lower[32];
+    snprintf(lower, sizeof(lower), "%s", text);
+    lowercase_inplace(lower);
+    for (size_t i = 0; i &lt; sizeof(TABLE) / sizeof(TABLE[0]); i++) {
+        if (strcmp(lower, TABLE[i].name) == 0) return TABLE[i].verb;
+    }
+    return VERB_UNKNOWN;
+}</code></pre>
+    <details class="explain">
+      <summary>Compiler-checked switches with -Wall</summary>
+      <p>When you <code>switch (verb)</code> over an enum type under <code>-Wall</code>, the compiler warns you if you add a new enum constant and forget to handle it. The <code>sizeof(TABLE) / sizeof(TABLE[0])</code> idiom computes the array length at compile time so it can never drift out of sync when you add a new command.</p>
+    </details>
+  </section>
+
+  <!-- Step 12 -->
+  <section class="step" id="step-12">
+    <div class="step-head">
+      <h2>Step 12 — Function Pointers &amp; Polymorphism in C: Room behaviors</h2>
+      <button class="bookmark-btn" data-step="step-12" data-title="Function Pointers & Polymorphism in C: Room behaviors" title="Bookmark this step">☆</button>
+    </div>
+    <p>C has no <code>interface</code> or virtual methods, yet the Linux kernel and SQLite use polymorphism everywhere — with <strong>function pointers inside structs</strong>. Give <code>Room</code> an optional <code>on_enter</code> callback so the tunnel can award 10 gold on first entry while other rooms leave it <code>NULL</code>:</p>
+    <pre><code class="language-c">typedef struct Room Room;
+
+struct Room {
+    const char *name;
+    const char *description;
+    bool is_exit;
+    bool gold_found;
+    void (*on_enter)(Room *self, Player *player, char *out, size_t out_sz);
+};
+
+static void tunnel_on_enter(Room *self, Player *player, char *out, size_t out_sz) {
+    if (self-&gt;gold_found) {
+        out[0] = '\0';
+        return;
+    }
+    self-&gt;gold_found = true;
+    player-&gt;gold += 10;
+    snprintf(out, out_sz, "You scoop up 10 gold coins from the tunnel floor.");
+}</code></pre>
+    <p>When the player enters any room, the movement code doesn't care <em>which</em> room it is — it just invokes the callback if present:</p>
+    <pre><code class="language-c">if (room-&gt;on_enter) {
+    room-&gt;on_enter(room, player, event, sizeof(event));
+}</code></pre>
+    <details class="explain">
+      <summary>This is literally what C++ and Java do under the hood</summary>
+      <p>A Java interface call or C++ virtual method is an indirect jump through a table of function pointers (a vtable) passing the object pointer as <code>self</code>/<code>this</code>. Writing it explicitly in C strips away the magic: <code>room-&gt;on_enter(room, ...)</code> is the exact machine-level mechanism.</p>
+    </details>
+  </section>
+
+  <!-- Step 13 -->
+  <section class="step" id="step-13">
+    <div class="step-head">
+      <h2>Step 13 — Error Handling in C: Return Codes &amp; strtol (No Exceptions)</h2>
+      <button class="bookmark-btn" data-step="step-13" data-title="Error Handling in C: Return Codes & strtol (No Exceptions)" title="Bookmark this step">☆</button>
+    </div>
+    <p>C has no <code>try</code>/<code>catch</code>. Functions report failure explicitly through a typed <code>GameError</code> return code, and numeric input is validated strictly with <code>strtol</code> + <code>errno</code> + <code>endptr</code> instead of <code>atoi()</code> (which silently turns <code>"banana"</code> into <code>0</code>!):</p>
+    <pre><code class="language-c">typedef enum {
+    ERR_OK = 0,
+    ERR_EMPTY_PACK,
+    ERR_BAD_INDEX,
+    ERR_INVALID_NUM,
+    ERR_ALLOC,
+    ERR_IO
+} GameError;
+
+static bool parse_strict_int(const char *text, int *out_val) {
+    if (text[0] == '\0') return false;
+    errno = 0;
+    char *end = NULL;
+    long v = strtol(text, &amp;end, 10);
+    if (errno != 0 || end == text || *end != '\0') {
+        return false;
+    }
+    *out_val = (int)v;
+    return true;
+}</code></pre>
+    <details class="explain">
+      <summary>Why *end != '\0' catches inputs like "1abc"</summary>
+      <p><code>strtol("1abc", &amp;end, 10)</code> parses <code>1</code> and leaves <code>end</code> pointing at <code>'a'</code>. Checking <code>*end != '\0'</code> rejects trailing garbage so only clean whole integers pass.</p>
+    </details>
+  </section>
+
+  <!-- Step 14 -->
+  <section class="step" id="step-14">
+    <div class="step-head">
+      <h2>Step 14 — File I/O (fopen / fprintf / fgets / fclose): Save &amp; Load</h2>
+      <button class="bookmark-btn" data-step="step-14" data-title="File I/O (fopen / fprintf / fgets / fclose): Save & Load" title="Bookmark this step">☆</button>
+    </div>
+    <p>Split serialization into stream helpers (<code>write_save_stream(FILE *fp, ...)</code> and <code>read_save_stream(FILE *fp, ...)</code>) wrapped by <code>save_game</code>/<code>load_game</code>. Just like Step 6, taking a <code>FILE *</code> lets unit tests verify round-trip saving using <code>tmpfile()</code> without ever touching <code>savegame.txt</code> on disk:</p>
+    <pre><code class="language-c">static GameError save_game(const Player *player, const char *path) {
+    FILE *fp = fopen(path, "w");
+    if (!fp) return ERR_IO;
+    GameError err = write_save_stream(fp, player);
+    if (fclose(fp) != 0 &amp;&amp; err == ERR_OK) err = ERR_IO;
+    return err;
+}
+
+static GameError load_game(Player *player, const char *path) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) return ERR_IO;
+    GameError err = read_save_stream(fp, player);
+    fclose(fp);
+    return err;
+}</code></pre>
+    <details class="explain">
+      <summary>Always check fclose() when writing</summary>
+      <p><code>stdio</code> buffers writes in user space. A disk-full or I/O error often doesn't surface until <code>fclose()</code> flushes the final buffer to the OS kernel. Also notice how <code>read_save_stream</code> builds a fresh <code>Player loaded</code> first and only destroys and swaps into <code>*player</code> after parsing succeeds — so a failed load never corrupts your active game state.</p>
+    </details>
+  </section>
+
+  <!-- Step 15 -->
+  <section class="step" id="step-15">
+    <div class="step-head">
+      <h2>Step 15 — World Graph &amp; Bitmask Visited Set</h2>
+      <button class="bookmark-btn" data-step="step-15" data-title="World Graph & Bitmask Visited Set" title="Bookmark this step">☆</button>
+    </div>
+    <p>Instead of nested hash maps and a boxed <code>HashSet&lt;Integer&gt;</code>, C represents the world graph as a flat <code>static const</code> adjacency matrix (<code>-1</code> = wall) and tracks visited rooms in a single 32-bit unsigned integer bitmask (<code>uint32_t visited_mask</code>):</p>
+    <pre><code class="language-c">static const int WORLD[ROOM_COUNT][DIR_COUNT] = {
+    // NORTH, SOUTH, EAST, WEST
+    {  1,    -1,    -1,   -1 }, // 0: cave mouth
+    {  2,     0,    -1,   -1 }, // 1: tunnel
+    { -1,     1,    -1,   -1 }  // 2: underground lake
+};
+
+static int count_bits(uint32_t mask) {
+    int count = 0;
+    while (mask != 0) {
+        mask &amp;= (mask - 1); // Brian Kernighan's trick: clears lowest set bit
+        count++;
+    }
+    return count;
+}</code></pre>
+    <p>Testing and setting membership is two CPU instructions: <code>bool first_visit = (player-&gt;visited_mask &amp; (1u &lt;&lt; dest)) == 0;</code> followed by <code>player-&gt;visited_mask |= (1u &lt;&lt; dest);</code>.</p>
+    <details class="explain">
+      <summary>Why 1u &lt;&lt; dest instead of 1 &lt;&lt; dest</summary>
+      <p>Shifting a signed <code>1</code> into the sign bit (<code>1 &lt;&lt; 31</code>) is Undefined Behavior in C11. Using the unsigned literal <code>1u</code> makes bitmask shifts completely well-defined for all 32 bit positions <code>0..31</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 16 -->
+  <section class="step" id="step-16">
+    <div class="step-head">
+      <h2>Step 16 — Unit Testing with Macros (CHECK) &amp; Sanitizers (ASan + UBSan)</h2>
+      <button class="bookmark-btn" data-step="step-16" data-title="Unit Testing with Macros (CHECK) & Sanitizers (ASan + UBSan)" title="Bookmark this step">☆</button>
+    </div>
+    <p>A tiny <code>CHECK(cond, label)</code> macro captures <code>__FILE__</code> and <code>__LINE__</code> automatically on failure, and compiling with <strong>AddressSanitizer</strong> + <strong>UndefinedBehaviorSanitizer</strong> turns every buffer overflow, use-after-free, memory leak, or signed overflow into an immediate loud report:</p>
+    <pre><code class="language-c">#define CHECK(cond, label) do { \
+    if (cond) { \
+        tests_passed++; \
+    } else { \
+        tests_failed++; \
+        printf("[fail] %s (%s:%d)\n", (label), __FILE__, __LINE__); \
+    } \
+} while (0)</code></pre>
+    <p>Compile and run the full test suite under both sanitizers:</p>
+    <pre><code>cc -Wall -Wextra -Werror -std=c11 -g -O0 -fsanitize=address,undefined -o adventure adventure.c
+./adventure test</code></pre>
+    <details class="explain">
+      <summary>Why macros are wrapped in do { ... } while (0)</summary>
+      <p>Wrapping a multi-statement macro in <code>do { ... } while (0)</code> makes it behave as a single statement everywhere — even inside an unbraced <code>if (...) CHECK(...); else ...</code> — without dangling-semicolon syntax bugs.</p>
+    </details>
+  </section>
+
+  <!-- Step 17 -->
+  <section class="step" id="step-17">
+    <div class="step-head">
+      <h2>Step 17 — Build Automation: Writing a Makefile</h2>
+      <button class="bookmark-btn" data-step="step-17" data-title="Build Automation: Writing a Makefile" title="Bookmark this step">☆</button>
+    </div>
+    <p>Typing long compiler flags by hand gets old fast. Create a <code>Makefile</code> beside <code>adventure.c</code> (note: recipe lines must be indented with a real <strong>Tab</strong> character, not spaces):</p>
+    <pre><code>CC      := cc
+CFLAGS  := -Wall -Wextra -Werror -std=c11
+DBG     := -g -O0
+SAN     := -fsanitize=address,undefined
+
+.PHONY: all debug asan test clean
+
+all:
+	$(CC) $(CFLAGS) -O2 -o adventure adventure.c
+
+debug:
+	$(CC) $(CFLAGS) $(DBG) -o adventure adventure.c
+
+asan:
+	$(CC) $(CFLAGS) $(DBG) $(SAN) -o adventure adventure.c
+
+test: asan
+	./adventure test
+
+clean:
+	rm -f adventure savegame.txt</code></pre>
+    <p>Now building, running sanitizer-checked tests, or building a GDB-ready binary is one word:</p>
+    <pre><code>make test
+make debug &amp;&amp; gdb --args ./adventure test
+make all &amp;&amp; ./adventure</code></pre>
+    <details class="explain">
+      <summary>Scaling to multiple .c and .h files</summary>
+      <p>When a project outgrows one file, split structs and function declarations into headers guarded by <code>#ifndef PLAYER_H</code> / <code>#define PLAYER_H</code> / <code>#endif</code>, compile each <code>.c</code> file separately with <code>cc -c player.c -o player.o</code>, and link the <code>.o</code> object files together at the end. <code>make</code> automatically recompiles only the <code>.c</code> files whose timestamps changed.</p>
+    </details>
+  </section>
+
+  <!-- Step 18 -->
+  <section class="step" id="step-18">
+    <div class="step-head">
+      <h2>Step 18 — Ship it: the finished C text adventure</h2>
+      <button class="bookmark-btn" data-step="step-18" data-title="Ship it: the finished C text adventure" title="Bookmark this step">☆</button>
+    </div>
+    <p>Every concept from Steps 1–17 comes together in one self-contained, warning-free, sanitizer-clean C11 file, <code>adventure.c</code>: structs and pointers, GDB debugging, safe <code>fgets</code> input, dynamic <code>malloc</code>/<code>realloc</code>/<code>free</code> inventory, command parsing, enum lookup tables, function-pointer room polymorphism, strict <code>strtol</code> error codes, <code>FILE *</code> save/load, bitmask visited tracking, and 22 unit checks.</p>
+    <details class="explain">
+      <summary>The complete adventure.c</summary>
+      <pre><code class="language-c">#include &lt;ctype.h&gt;
+#include &lt;errno.h&gt;
+#include &lt;stdbool.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;string.h&gt;
+
+#define ROOM_COUNT 3
+#define DIR_COUNT  4
+#define SAVE_FILE  "savegame.txt"
+
+typedef enum {
+    VERB_LOOK,
+    VERB_GO,
+    VERB_TAKE,
+    VERB_DROP,
+    VERB_INVENTORY,
+    VERB_MAP,
+    VERB_SAVE,
+    VERB_LOAD,
+    VERB_HELP,
+    VERB_UNKNOWN
+} Verb;
+
+typedef enum {
+    DIR_NORTH = 0,
+    DIR_SOUTH = 1,
+    DIR_EAST  = 2,
+    DIR_WEST  = 3,
+    DIR_NONE  = -1
+} Direction;
+
+typedef enum {
+    STATE_PLAYING,
+    STATE_QUIT,
+    STATE_WON
+} GameState;
+
+typedef enum {
+    ERR_OK = 0,
+    ERR_EMPTY_PACK,
+    ERR_BAD_INDEX,
+    ERR_INVALID_NUM,
+    ERR_ALLOC,
+    ERR_IO
+} GameError;
+
+typedef struct {
+    char **items;
+    size_t count;
+    size_t capacity;
+} Inventory;
+
+typedef struct {
+    int health;
+    int gold;
+    int room_index;
+    Inventory pack;
+    uint32_t visited_mask;
+} Player;
+
+typedef struct Room Room;
+
+struct Room {
+    const char *name;
+    const char *description;
+    bool is_exit;
+    bool gold_found;
+    void (*on_enter)(Room *self, Player *player, char *out, size_t out_sz);
+};
+
+// ---- world graph (adjacency table: -1 means solid wall) ---------------------
+
+static const int WORLD[ROOM_COUNT][DIR_COUNT] = {
+    // NORTH, SOUTH, EAST, WEST
+    {  1,    -1,    -1,   -1 }, // 0: cave mouth
+    {  2,     0,    -1,   -1 }, // 1: tunnel
+    { -1,     1,    -1,   -1 }  // 2: underground lake
+};
+
+// ---- room behaviors (function-pointer polymorphism) -------------------------
+
+static void tunnel_on_enter(Room *self, Player *player, char *out, size_t out_sz) {
+    if (self-&gt;gold_found) {
+        out[0] = '\0';
+        return;
+    }
+    self-&gt;gold_found = true;
+    player-&gt;gold += 10;
+    snprintf(out, out_sz, "You scoop up 10 gold coins from the tunnel floor.");
+}
+
+static void init_rooms(Room rooms[ROOM_COUNT]) {
+    rooms[0] = (Room){
+        .name = "cave mouth",
+        .description = "You stand at the mouth of a dark cave. A path leads north.",
+        .is_exit = false,
+        .gold_found = false,
+        .on_enter = NULL
+    };
+    rooms[1] = (Room){
+        .name = "tunnel",
+        .description = "A cramped tunnel of dripping stone runs north and south.",
+        .is_exit = false,
+        .gold_found = false,
+        .on_enter = tunnel_on_enter
+    };
+    rooms[2] = (Room){
+        .name = "underground lake",
+        .description = "A still black lake fills the cavern. A climb north leads toward daylight.",
+        .is_exit = true,
+        .gold_found = false,
+        .on_enter = NULL
+    };
+}
+
+// ---- helpers ----------------------------------------------------------------
+
+static char *dup_string(const char *s) {
+    size_t len = strlen(s) + 1;
+    char *copy = (char *)malloc(len);
+    if (copy) {
+        memcpy(copy, s, len);
+    }
+    return copy;
+}
+
+static void trim_inplace(char *s) {
+    size_t len = strlen(s);
+    while (len &gt; 0 &amp;&amp; isspace((unsigned char)s[len - 1])) {
+        s[--len] = '\0';
+    }
+    size_t start = 0;
+    while (s[start] != '\0' &amp;&amp; isspace((unsigned char)s[start])) {
+        start++;
+    }
+    if (start &gt; 0) {
+        memmove(s, s + start, len - start + 1);
+    }
+}
+
+static void lowercase_inplace(char *s) {
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        s[i] = (char)tolower((unsigned char)s[i]);
+    }
+}
+
+static int count_bits(uint32_t mask) {
+    int count = 0;
+    while (mask != 0) {
+        mask &amp;= (mask - 1);
+        count++;
+    }
+    return count;
+}
+
+// ---- player &amp; dynamic inventory ---------------------------------------------
+
+static void player_init(Player *p, int health, int gold) {
+    p-&gt;health = health;
+    p-&gt;gold = gold;
+    p-&gt;room_index = 0;
+    p-&gt;pack.items = NULL;
+    p-&gt;pack.count = 0;
+    p-&gt;pack.capacity = 0;
+    p-&gt;visited_mask = 1u &lt;&lt; 0;
+}
+
+static void inventory_clear(Inventory *inv) {
+    for (size_t i = 0; i &lt; inv-&gt;count; i++) {
+        free(inv-&gt;items[i]);
+    }
+    inv-&gt;count = 0;
+}
+
+static void player_destroy(Player *p) {
+    inventory_clear(&amp;p-&gt;pack);
+    free(p-&gt;pack.items);
+    p-&gt;pack.items = NULL;
+    p-&gt;pack.capacity = 0;
+}
+
+static GameError inventory_add(Inventory *inv, const char *item) {
+    if (inv-&gt;count == inv-&gt;capacity) {
+        size_t new_cap = inv-&gt;capacity == 0 ? 4 : inv-&gt;capacity * 2;
+        char **grown = (char **)realloc(inv-&gt;items, new_cap * sizeof(char *));
+        if (!grown) {
+            return ERR_ALLOC;
+        }
+        inv-&gt;items = grown;
+        inv-&gt;capacity = new_cap;
+    }
+    char *copy = dup_string(item);
+    if (!copy) {
+        return ERR_ALLOC;
+    }
+    inv-&gt;items[inv-&gt;count++] = copy;
+    return ERR_OK;
+}
+
+static GameError remove_item_at(Player *player, int position, char *removed, size_t removed_sz) {
+    if (player-&gt;pack.count == 0) {
+        return ERR_EMPTY_PACK;
+    }
+    if (position &lt; 1 || (size_t)position &gt; player-&gt;pack.count) {
+        return ERR_BAD_INDEX;
+    }
+    size_t idx = (size_t)(position - 1);
+    snprintf(removed, removed_sz, "%s", player-&gt;pack.items[idx]);
+    free(player-&gt;pack.items[idx]);
+    for (size_t i = idx; i + 1 &lt; player-&gt;pack.count; i++) {
+        player-&gt;pack.items[i] = player-&gt;pack.items[i + 1];
+    }
+    player-&gt;pack.count--;
+    return ERR_OK;
+}
+
+// ---- game text &amp; parsing ----------------------------------------------------
+
+static const char *greet(void) {
+    return "Hello, World!";
+}
+
+static const char *help_text(void) {
+    return "Commands: look, go &lt;direction&gt;, take &lt;item&gt;, drop &lt;number&gt;, "
+           "inventory, map, save, load, help, quit";
+}
+
+static void ask_name(FILE *in, char *out, size_t out_sz) {
+    char name[64];
+    printf("What is your name, adventurer? ");
+    if (!fgets(name, sizeof(name), in)) {
+        snprintf(out, out_sz, "Welcome, stranger!");
+        return;
+    }
+    trim_inplace(name);
+    if (name[0] == '\0') {
+        snprintf(out, out_sz, "Welcome, stranger!");
+    } else {
+        snprintf(out, out_sz, "Welcome, %s!", name);
+    }
+}
+
+static void take_item(Player *player, const char *item, char *out, size_t out_sz) {
+    if (inventory_add(&amp;player-&gt;pack, item) != ERR_OK) {
+        snprintf(out, out_sz, "Out of memory while picking up %s.", item);
+        return;
+    }
+    snprintf(out, out_sz, "You take the %s.", item);
+}
+
+static void describe_inventory(const Player *player, char *out, size_t out_sz) {
+    if (player-&gt;pack.count == 0) {
+        snprintf(out, out_sz, "You are carrying nothing.");
+        return;
+    }
+    size_t pos = (size_t)snprintf(out, out_sz, "You are carrying: ");
+    for (size_t i = 0; i &lt; player-&gt;pack.count &amp;&amp; pos &lt; out_sz; i++) {
+        pos += (size_t)snprintf(out + pos, out_sz - pos, "%s%s",
+                                i == 0 ? "" : ", ", player-&gt;pack.items[i]);
+    }
+}
+
+static void parse_command(const char *input, char *verb, size_t verb_sz,
+                          char *noun, size_t noun_sz) {
+    char buf[128];
+    snprintf(buf, sizeof(buf), "%s", input);
+    trim_inplace(buf);
+
+    size_t i = 0;
+    while (buf[i] != '\0' &amp;&amp; !isspace((unsigned char)buf[i])) {
+        i++;
+    }
+    size_t vlen = i &lt; verb_sz - 1 ? i : verb_sz - 1;
+    memcpy(verb, buf, vlen);
+    verb[vlen] = '\0';
+
+    while (buf[i] != '\0' &amp;&amp; isspace((unsigned char)buf[i])) {
+        i++;
+    }
+    snprintf(noun, noun_sz, "%s", buf + i);
+}
+
+static Verb verb_from_input(const char *text) {
+    static const struct { const char *name; Verb verb; } TABLE[] = {
+        { "look",      VERB_LOOK      },
+        { "go",        VERB_GO        },
+        { "take",      VERB_TAKE      },
+        { "drop",      VERB_DROP      },
+        { "inventory", VERB_INVENTORY },
+        { "map",       VERB_MAP       },
+        { "save",      VERB_SAVE      },
+        { "load",      VERB_LOAD      },
+        { "help",      VERB_HELP      },
+    };
+    char lower[32];
+    snprintf(lower, sizeof(lower), "%s", text);
+    lowercase_inplace(lower);
+    for (size_t i = 0; i &lt; sizeof(TABLE) / sizeof(TABLE[0]); i++) {
+        if (strcmp(lower, TABLE[i].name) == 0) {
+            return TABLE[i].verb;
+        }
+    }
+    return VERB_UNKNOWN;
+}
+
+static Direction direction_from_input(const char *text) {
+    static const struct { const char *name; Direction dir; } TABLE[] = {
+        { "north", DIR_NORTH },
+        { "south", DIR_SOUTH },
+        { "east",  DIR_EAST  },
+        { "west",  DIR_WEST  },
+    };
+    char lower[32];
+    snprintf(lower, sizeof(lower), "%s", text);
+    lowercase_inplace(lower);
+    for (size_t i = 0; i &lt; sizeof(TABLE) / sizeof(TABLE[0]); i++) {
+        if (strcmp(lower, TABLE[i].name) == 0) {
+            return TABLE[i].dir;
+        }
+    }
+    return DIR_NONE;
+}
+
+static const char *direction_name(Direction d) {
+    static const char *NAMES[DIR_COUNT] = { "north", "south", "east", "west" };
+    return (d &gt;= 0 &amp;&amp; d &lt; DIR_COUNT) ? NAMES[d] : "nowhere";
+}
+
+// ---- save / load ------------------------------------------------------------
+
+static GameError write_save_stream(FILE *fp, const Player *player) {
+    if (fprintf(fp, "health=%d\ngold=%d\nroom=%d\nvisited=%u\ninventory=",
+                player-&gt;health, player-&gt;gold, player-&gt;room_index,
+                player-&gt;visited_mask) &lt; 0) {
+        return ERR_IO;
+    }
+    for (size_t i = 0; i &lt; player-&gt;pack.count; i++) {
+        if (fprintf(fp, "%s%s", i == 0 ? "" : ",", player-&gt;pack.items[i]) &lt; 0) {
+            return ERR_IO;
+        }
+    }
+    if (fprintf(fp, "\n") &lt; 0) {
+        return ERR_IO;
+    }
+    return ERR_OK;
+}
+
+static GameError read_save_stream(FILE *fp, Player *player) {
+    Player loaded;
+    player_init(&amp;loaded, 100, 0);
+
+    char line[256];
+    while (fgets(line, sizeof(line), fp)) {
+        trim_inplace(line);
+        char *eq = strchr(line, '=');
+        if (!eq) {
+            continue;
+        }
+        *eq = '\0';
+        const char *key = line;
+        char *val = eq + 1;
+
+        if (strcmp(key, "health") == 0) {
+            loaded.health = (int)strtol(val, NULL, 10);
+        } else if (strcmp(key, "gold") == 0) {
+            loaded.gold = (int)strtol(val, NULL, 10);
+        } else if (strcmp(key, "room") == 0) {
+            int r = (int)strtol(val, NULL, 10);
+            if (r &gt;= 0 &amp;&amp; r &lt; ROOM_COUNT) {
+                loaded.room_index = r;
+            }
+        } else if (strcmp(key, "visited") == 0) {
+            loaded.visited_mask = (uint32_t)strtoul(val, NULL, 10);
+        } else if (strcmp(key, "inventory") == 0 &amp;&amp; val[0] != '\0') {
+            char *item = val;
+            while (item &amp;&amp; *item != '\0') {
+                char *comma = strchr(item, ',');
+                if (comma) {
+                    *comma = '\0';
+                }
+                if (inventory_add(&amp;loaded.pack, item) != ERR_OK) {
+                    player_destroy(&amp;loaded);
+                    return ERR_ALLOC;
+                }
+                item = comma ? comma + 1 : NULL;
+            }
+        }
+    }
+
+    player_destroy(player);
+    *player = loaded;
+    return ERR_OK;
+}
+
+static GameError save_game(const Player *player, const char *path) {
+    FILE *fp = fopen(path, "w");
+    if (!fp) {
+        return ERR_IO;
+    }
+    GameError err = write_save_stream(fp, player);
+    if (fclose(fp) != 0 &amp;&amp; err == ERR_OK) {
+        err = ERR_IO;
+    }
+    return err;
+}
+
+static GameError load_game(Player *player, const char *path) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) {
+        return ERR_IO;
+    }
+    GameError err = read_save_stream(fp, player);
+    fclose(fp);
+    return err;
+}
+
+// ---- movement &amp; command dispatch --------------------------------------------
+
+static void respond_to_go(Player *player, Room rooms[ROOM_COUNT],
+                          const char *text, char *out, size_t out_sz) {
+    Direction dir = direction_from_input(text);
+    if (dir == DIR_NONE) {
+        if (text[0] == '\0') {
+            snprintf(out, out_sz, "Go where?");
+        } else {
+            snprintf(out, out_sz, "\"%s\" isn't a direction.", text);
+        }
+        return;
+    }
+
+    int dest = WORLD[player-&gt;room_index][dir];
+    if (dest &lt; 0) {
+        snprintf(out, out_sz, "Solid rock blocks the way %s.", direction_name(dir));
+        return;
+    }
+
+    player-&gt;room_index = dest;
+    Room *room = &amp;rooms[dest];
+    bool first_visit = (player-&gt;visited_mask &amp; (1u &lt;&lt; dest)) == 0;
+    player-&gt;visited_mask |= (1u &lt;&lt; dest);
+
+    char body[256];
+    if (first_visit) {
+        snprintf(body, sizeof(body), "%s", room-&gt;description);
+    } else {
+        snprintf(body, sizeof(body), "You are back at the %s.", room-&gt;name);
+    }
+
+    char event[128] = "";
+    if (room-&gt;on_enter) {
+        room-&gt;on_enter(room, player, event, sizeof(event));
+    }
+
+    if (event[0] != '\0') {
+        snprintf(out, out_sz, "%s\n%s", body, event);
+    } else {
+        snprintf(out, out_sz, "%s", body);
+    }
+}
+
+static bool parse_strict_int(const char *text, int *out_val) {
+    if (text[0] == '\0') {
+        return false;
+    }
+    errno = 0;
+    char *end = NULL;
+    long v = strtol(text, &amp;end, 10);
+    if (errno != 0 || end == text || *end != '\0') {
+        return false;
+    }
+    *out_val = (int)v;
+    return true;
+}
+
+static void respond_to(const char *command, Player *player,
+                       Room rooms[ROOM_COUNT], char *out, size_t out_sz) {
+    char verb_str[32];
+    char noun[96];
+    parse_command(command, verb_str, sizeof(verb_str), noun, sizeof(noun));
+    Verb verb = verb_from_input(verb_str);
+
+    switch (verb) {
+        case VERB_LOOK:
+            snprintf(out, out_sz, "%s", rooms[player-&gt;room_index].description);
+            break;
+        case VERB_GO:
+            respond_to_go(player, rooms, noun, out, out_sz);
+            break;
+        case VERB_TAKE:
+            if (noun[0] == '\0') {
+                snprintf(out, out_sz, "Take what?");
+            } else {
+                take_item(player, noun, out, out_sz);
+            }
+            break;
+        case VERB_DROP: {
+            int pos = 0;
+            if (!parse_strict_int(noun, &amp;pos)) {
+                snprintf(out, out_sz, "Drop which item? Use its number, e.g. \"drop 1\".");
+                break;
+            }
+            char dropped[64];
+            GameError err = remove_item_at(player, pos, dropped, sizeof(dropped));
+            if (err == ERR_OK) {
+                snprintf(out, out_sz, "You drop the %s.", dropped);
+            } else if (err == ERR_EMPTY_PACK) {
+                snprintf(out, out_sz, "Your pack is empty.");
+            } else {
+                snprintf(out, out_sz, "You have no item #%d.", pos);
+            }
+            break;
+        }
+        case VERB_INVENTORY:
+            describe_inventory(player, out, out_sz);
+            break;
+        case VERB_MAP:
+            snprintf(out, out_sz, "You have explored %d of %d areas.",
+                     count_bits(player-&gt;visited_mask), ROOM_COUNT);
+            break;
+        case VERB_SAVE:
+            if (save_game(player, SAVE_FILE) == ERR_OK) {
+                snprintf(out, out_sz, "Game saved.");
+            } else {
+                snprintf(out, out_sz, "Couldn't save game.");
+            }
+            break;
+        case VERB_LOAD:
+            if (load_game(player, SAVE_FILE) == ERR_OK) {
+                snprintf(out, out_sz, "Game loaded.\n%s",
+                         rooms[player-&gt;room_index].description);
+            } else {
+                snprintf(out, out_sz, "No saved game to load.");
+            }
+            break;
+        case VERB_HELP:
+            snprintf(out, out_sz, "%s", help_text());
+            break;
+        case VERB_UNKNOWN:
+        default:
+            snprintf(out, out_sz, "You can't do that here. Type 'help' for options.");
+            break;
+    }
+}
+
+// ---- game loop --------------------------------------------------------------
+
+static void play_loop(FILE *in, Player *player, Room rooms[ROOM_COUNT]) {
+    GameState state = STATE_PLAYING;
+    char line[128];
+    char reply[512];
+
+    while (state == STATE_PLAYING) {
+        printf("&gt; ");
+        if (!fgets(line, sizeof(line), in)) {
+            break;
+        }
+        trim_inplace(line);
+        lowercase_inplace(line);
+
+        if (strcmp(line, "quit") == 0) {
+            state = STATE_QUIT;
+        } else {
+            respond_to(line, player, rooms, reply, sizeof(reply));
+            printf("%s\n", reply);
+            if (rooms[player-&gt;room_index].is_exit) {
+                state = STATE_WON;
+            }
+        }
+    }
+
+    printf("%s\n", state == STATE_WON
+        ? "You climb into daylight. You have escaped the cave — you win!"
+        : "Farewell, adventurer.");
+}
+
+static void start_game(FILE *in) {
+    Room rooms[ROOM_COUNT];
+    init_rooms(rooms);
+
+    Player player;
+    player_init(&amp;player, 100, 0);
+
+    char msg[256];
+    printf("%s\n", greet());
+    ask_name(in, msg, sizeof(msg));
+    printf("%s\n", msg);
+    printf("%s\n", rooms[player.room_index].description);
+    take_item(&amp;player, "torch", msg, sizeof(msg));
+    printf("%s\n", msg);
+
+    play_loop(in, &amp;player, rooms);
+    player_destroy(&amp;player);
+}
+
+// ---- tests ------------------------------------------------------------------
+
+static int tests_passed = 0;
+static int tests_failed = 0;
+
+#define CHECK(cond, label) do { \
+    if (cond) { \
+        tests_passed++; \
+    } else { \
+        tests_failed++; \
+        printf("[fail] %s (%s:%d)\n", (label), __FILE__, __LINE__); \
+    } \
+} while (0)
+
+static void test_greet(void) {
+    const char *result = greet();
+    CHECK(strcmp(result, "Hello, World!") == 0, "greet returns Hello, World!");
+}
+
+static void test_ask_name(void) {
+    char out[128];
+    FILE *f1 = tmpfile();
+    fputs("Aria\n", f1);
+    rewind(f1);
+    ask_name(f1, out, sizeof(out));
+    fclose(f1);
+    CHECK(strcmp(out, "Welcome, Aria!") == 0, "ask_name greets by name");
+
+    FILE *f2 = tmpfile();
+    fputs("\n", f2);
+    rewind(f2);
+    ask_name(f2, out, sizeof(out));
+    fclose(f2);
+    CHECK(strcmp(out, "Welcome, stranger!") == 0, "ask_name falls back to stranger");
+}
+
+static void test_inventory_and_drop(void) {
+    Player p;
+    player_init(&amp;p, 100, 0);
+    char out[128];
+
+    take_item(&amp;p, "torch", out, sizeof(out));
+    take_item(&amp;p, "rope", out, sizeof(out));
+    describe_inventory(&amp;p, out, sizeof(out));
+    CHECK(p.pack.count == 2, "take_item grows inventory");
+    CHECK(strcmp(out, "You are carrying: torch, rope") == 0, "describe_inventory lists items");
+
+    char dropped[64];
+    CHECK(remove_item_at(&amp;p, 1, dropped, sizeof(dropped)) == ERR_OK, "drop index 1 succeeds");
+    CHECK(strcmp(dropped, "torch") == 0 &amp;&amp; p.pack.count == 1, "drop removes torch");
+    CHECK(remove_item_at(&amp;p, 9, dropped, sizeof(dropped)) == ERR_BAD_INDEX, "bad index returns ERR_BAD_INDEX");
+    player_destroy(&amp;p);
+}
+
+static void test_parse_and_enums(void) {
+    char verb[32], noun[64];
+    parse_command("  take rusty key  ", verb, sizeof(verb), noun, sizeof(noun));
+    CHECK(strcmp(verb, "take") == 0 &amp;&amp; strcmp(noun, "rusty key") == 0, "parse_command splits verb and noun");
+    CHECK(verb_from_input("TAKE") == VERB_TAKE, "verb_from_input is case-insensitive");
+    CHECK(direction_from_input("NORTH") == DIR_NORTH, "direction_from_input maps north");
+    CHECK(direction_from_input("up") == DIR_NONE, "unknown direction returns DIR_NONE");
+}
+
+static void test_rooms_and_world(void) {
+    Room rooms[ROOM_COUNT];
+    init_rooms(rooms);
+    Player p;
+    player_init(&amp;p, 100, 0);
+    char out[256];
+
+    respond_to("go north", &amp;p, rooms, out, sizeof(out));
+    CHECK(p.room_index == 1 &amp;&amp; p.gold == 10, "entering tunnel grants 10 gold once");
+    CHECK(strstr(out, "10 gold") != NULL, "tunnel reports gold on first entry");
+    CHECK(count_bits(p.visited_mask) == 2, "visited_mask tracks 2 rooms");
+
+    respond_to("go south", &amp;p, rooms, out, sizeof(out));
+    respond_to("go north", &amp;p, rooms, out, sizeof(out));
+    CHECK(p.gold == 10, "re-entering tunnel does not duplicate gold");
+
+    respond_to("go north", &amp;p, rooms, out, sizeof(out));
+    CHECK(rooms[p.room_index].is_exit, "underground lake is the exit");
+    player_destroy(&amp;p);
+}
+
+static void test_save_round_trip(void) {
+    Player orig;
+    player_init(&amp;orig, 75, 30);
+    orig.room_index = 1;
+    orig.visited_mask = 0x3u;
+    inventory_add(&amp;orig.pack, "torch");
+    inventory_add(&amp;orig.pack, "map");
+
+    FILE *tmp = tmpfile();
+    CHECK(write_save_stream(tmp, &amp;orig) == ERR_OK, "write_save_stream succeeds");
+    rewind(tmp);
+
+    Player restored;
+    player_init(&amp;restored, 100, 0);
+    CHECK(read_save_stream(tmp, &amp;restored) == ERR_OK, "read_save_stream succeeds");
+    fclose(tmp);
+
+    CHECK(restored.health == 75 &amp;&amp; restored.gold == 30 &amp;&amp; restored.room_index == 1, "save keeps scalars");
+    CHECK(restored.visited_mask == 0x3u &amp;&amp; restored.pack.count == 2, "save keeps mask and inventory");
+    CHECK(strcmp(restored.pack.items[1], "map") == 0, "save keeps item names");
+
+    player_destroy(&amp;orig);
+    player_destroy(&amp;restored);
+}
+
+static void run_tests(void) {
+    test_greet();
+    test_ask_name();
+    test_inventory_and_drop();
+    test_parse_and_enums();
+    test_rooms_and_world();
+    test_save_round_trip();
+
+    if (tests_failed == 0) {
+        printf("\nAll %d checks passed.\n", tests_passed);
+    } else {
+        printf("\n%d passed, %d failed.\n", tests_passed, tests_failed);
+    }
+}
+
+int main(int argc, char *argv[]) {
+    if (argc &gt; 1 &amp;&amp; strcmp(argv[1], "test") == 0) {
+        run_tests();
+        return tests_failed == 0 ? 0 : 1;
+    }
+    start_game(stdin);
+    return 0;
+}</code></pre>
+    </details>
+    <p>Build with sanitizers, run the tests, then play the native binary:</p>
+    <pre><code>cc -Wall -Wextra -Werror -std=c11 -g -O0 -fsanitize=address,undefined -o adventure adventure.c
+./adventure test
+./adventure</code></pre>
+    <pre><code>Hello, World!
+What is your name, adventurer? Aria
+Welcome, Aria!
+You stand at the mouth of a dark cave. A path leads north.
+You take the torch.
+&gt; go north
+A cramped tunnel of dripping stone runs north and south.
+You scoop up 10 gold coins from the tunnel floor.
+&gt; inventory
+You are carrying: torch
+&gt; map
+You have explored 2 of 3 areas.
+&gt; save
+Game saved.
+&gt; go north
+A still black lake fills the cavern. A climb north leads toward daylight.
+You climb into daylight. You have escaped the cave — you win!</code></pre>
+    <details class="explain">
+      <summary>What "the real C way" actually taught you</summary>
+      <p>Every byte in this game is accounted for: stack frames for <code>Player</code> and buffers, explicit heap ownership with <code>malloc</code>/<code>realloc</code>/<code>free</code>, caller-owned <code>snprintf</code> buffers, function pointers for polymorphism, bitmasks for sets, <code>gdb</code>/<code>lldb</code> to inspect live registers and raw bytes, and AddressSanitizer + UndefinedBehaviorSanitizer to prove your memory safety. The exact same primitives scale up to kernels, compilers, databases, and game engines.</p>
+    </details>
+  </section>
+
+</div>
+<script src="c-highlight.js"></script>
+<script src="line-numbers.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

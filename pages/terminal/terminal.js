@@ -4,13 +4,164 @@
 
 // Prefix used to persist virtual files as plain strings in localStorage
 const STORAGE_FILE_PREFIX = 'vpos_file:';
+// Key used to persist the user's preferred terminal size scale
+const STORAGE_SCALE_KEY   = 'vpos_term_scale';
+const STORAGE_FONT_KEY    = 'vpos_term_font_size';
+const TERM_SCALE_MIN      = 0.7;
+const TERM_SCALE_MAX      = 1.5;
+const TERM_SCALE_STEP     = 0.1;
+const TERM_FONT_DEFAULT   = 14;
+const TERM_FONT_MIN       = 8;
+const TERM_FONT_MAX       = 36;
 
-const output     = document.getElementById('term-output');
-const typed      = document.getElementById('term-typed');
-const termBody   = document.getElementById('term-body');
-const termShell  = document.getElementById('term-shell');
-const termPrompt = document.getElementById('term-prompt');
-const termTitle  = document.getElementById('term-title');
+const output      = document.getElementById('term-output');
+const typed       = document.getElementById('term-typed');
+const termBody    = document.getElementById('term-body');
+const termShell   = document.getElementById('term-shell');
+const termPrompt  = document.getElementById('term-prompt');
+const termTitle   = document.getElementById('term-title');
+const zoomInBtn   = document.getElementById('term-zoom-in');
+const zoomOutBtn  = document.getElementById('term-zoom-out');
+const zoomResetEl = document.getElementById('term-zoom-reset');
+
+let   termScale    = 1.0;
+let   customFontPx = null; // null = auto-follow termScale (14px * termScale)
+
+// Syncs all CSS font-size custom properties with the active scale and optional custom `:font <N>` override.
+function syncFontVars() {
+    const rootStyle = document.documentElement.style;
+    if (customFontPx !== null) {
+        rootStyle.setProperty('--term-font-size', `${customFontPx}px`);
+        rootStyle.setProperty('--vim-course-font-size', `${customFontPx}px`);
+        rootStyle.setProperty('--vim-comment-font-size', `${Math.round((customFontPx + 0.5) * 10) / 10}px`);
+    } else {
+        const autoPx = Math.round(TERM_FONT_DEFAULT * termScale * 10) / 10;
+        rootStyle.setProperty('--term-font-size', `${autoPx}px`);
+        rootStyle.removeProperty('--vim-course-font-size');
+        rootStyle.removeProperty('--vim-comment-font-size');
+    }
+}
+
+// Returns the active rendered font size in px (checks course mode when no explicit `:font` override is set).
+function getEffectiveFontPx() {
+    if (customFontPx !== null) {
+        return customFontPx;
+    }
+    const vimEl = document.getElementById('vim-container');
+    if (vimEl && vimEl.classList.contains('active') && vimEl.classList.contains('course-mode')) {
+        return Math.round(15.5 * termScale * 10) / 10;
+    }
+    return Math.round(TERM_FONT_DEFAULT * termScale * 10) / 10;
+}
+
+// Applies a clamped scale factor to the terminal window, fonts, and titlebar readout.
+function applyTerminalScale(nextScale, persist = true) {
+    const rounded = Math.round(nextScale * 10) / 10;
+    termScale = Math.max(TERM_SCALE_MIN, Math.min(TERM_SCALE_MAX, rounded));
+    document.documentElement.style.setProperty('--term-scale', String(termScale));
+    syncFontVars();
+    const pct = Math.round(termScale * 100);
+    if (zoomResetEl) {
+        zoomResetEl.textContent = `${pct}%`;
+    }
+    if (persist) {
+        try {
+            localStorage.setItem(STORAGE_SCALE_KEY, String(termScale));
+        } catch {
+            // Ignore storage errors in restricted browsing contexts
+        }
+    }
+    return pct;
+}
+
+// Sets an explicit font size in px (`:font <N>`), clamped to [8, 36], and persists it.
+function applyFontSize(px, persist = true) {
+    const clamped = Math.max(TERM_FONT_MIN, Math.min(TERM_FONT_MAX, Math.round(px * 10) / 10));
+    customFontPx = clamped;
+    syncFontVars();
+    if (persist) {
+        try {
+            localStorage.setItem(STORAGE_FONT_KEY, String(customFontPx));
+        } catch {
+            // Ignore storage errors
+        }
+    }
+    return customFontPx;
+}
+
+// Clears the explicit font override so font size follows `--term-scale` again.
+function clearFontSize(persist = true) {
+    customFontPx = null;
+    syncFontVars();
+    if (persist) {
+        try {
+            localStorage.removeItem(STORAGE_FONT_KEY);
+        } catch {
+            // Ignore storage errors
+        }
+    }
+    return getEffectiveFontPx();
+}
+
+function loadSavedTerminalScale() {
+    try {
+        const savedFont = parseFloat(localStorage.getItem(STORAGE_FONT_KEY));
+        if (!Number.isNaN(savedFont) && savedFont >= TERM_FONT_MIN && savedFont <= TERM_FONT_MAX) {
+            customFontPx = Math.round(savedFont * 10) / 10;
+        }
+        const saved = parseFloat(localStorage.getItem(STORAGE_SCALE_KEY));
+        if (!Number.isNaN(saved)) {
+            applyTerminalScale(saved, false);
+            return;
+        }
+    } catch {
+        // Ignore storage read errors
+    }
+    applyTerminalScale(1.0, false);
+}
+
+window.TerminalZoom = {
+    zoomIn() {
+        if (customFontPx !== null) applyFontSize(customFontPx + 1);
+        return applyTerminalScale(termScale + TERM_SCALE_STEP);
+    },
+    zoomOut() {
+        if (customFontPx !== null) applyFontSize(customFontPx - 1);
+        return applyTerminalScale(termScale - TERM_SCALE_STEP);
+    },
+    resetZoom() {
+        clearFontSize();
+        return applyTerminalScale(1.0);
+    },
+    setFontSize(px) { return applyFontSize(px); },
+    resetFontSize() { return clearFontSize(); },
+    getFontSize()   { return getEffectiveFontPx(); },
+    isCustomFont()  { return customFontPx !== null; },
+    getScale()      { return termScale; },
+    getPercent()    { return Math.round(termScale * 100); },
+    minFont:        TERM_FONT_MIN,
+    maxFont:        TERM_FONT_MAX,
+};
+
+if (zoomInBtn) {
+    zoomInBtn.addEventListener('click', () => {
+        window.TerminalZoom.zoomIn();
+        zoomInBtn.blur();
+    });
+}
+if (zoomOutBtn) {
+    zoomOutBtn.addEventListener('click', () => {
+        window.TerminalZoom.zoomOut();
+        zoomOutBtn.blur();
+    });
+}
+if (zoomResetEl) {
+    zoomResetEl.addEventListener('click', () => {
+        window.TerminalZoom.resetZoom();
+        zoomResetEl.blur();
+    });
+}
+loadSavedTerminalScale();
 
 let   inputBuf = '';      // current line being typed by the visitor
 const history  = [];      // executed commands (newest first)
@@ -154,7 +305,7 @@ loadSavedFilesFromStorage();
 // ── Boot message ──────────────────────────────────────────────────────────────
 const BOOT = [
     'Welcome to VirtualPseudoOS v1.0.0 (tty1)',
-    'Type "help" to list available commands.',
+    'Type "help" to list available commands. Press + / - (or Ctrl++ / Ctrl+-) to resize terminal.',
     '',
 ];
 
@@ -353,6 +504,8 @@ const COMMANDS = {
             '  date              Print current system date and time',
             '  echo <text>       Print text to the terminal',
             '  clear             Clear the terminal screen (or Ctrl+L)',
+            '  + / -             Increase or reduce terminal & font size (or Ctrl++ / Ctrl+- / Ctrl+0)',
+            '  :font <8-36>      Set exact font size in px (e.g. :font 14) or :font show / :font reset',
             '  exit              Return to the main page',
             '',
         ];
@@ -438,6 +591,30 @@ const COMMANDS = {
     clear() {
         output.innerHTML = '';
         return null;
+    },
+
+    // Shows or changes the terminal font size (`font 14`, `:font 14`, `:font show`, `:font reset`).
+    font(args) {
+        const sub = (args[0] || '').toLowerCase();
+        if (sub === 'show') {
+            const px = window.TerminalZoom.getFontSize();
+            const mode = window.TerminalZoom.isCustomFont() ? 'custom' : 'auto';
+            return [`Font size: ${px}px (${mode}, window: ${window.TerminalZoom.getPercent()}%)`];
+        }
+        if (sub === 'reset') {
+            const px = window.TerminalZoom.resetFontSize();
+            return [`Font size reset to ${px}px (auto)`];
+        }
+        const num = Number(sub);
+        if (sub !== '' && !Number.isNaN(num)) {
+            const applied = window.TerminalZoom.setFontSize(num);
+            return [`Font size set to ${applied}px`];
+        }
+        return [`Usage: :font <${TERM_FONT_MIN}-${TERM_FONT_MAX}> | :font show | :font reset`];
+    },
+
+    ':font'(args) {
+        return COMMANDS.font(args);
     },
 
     // Navigates back to the main portfolio page.
@@ -541,6 +718,30 @@ function runCommand(raw) {
 
 // ── Keyboard input ────────────────────────────────────────────────────────────
 document.addEventListener('keydown', e => {
+    // Ctrl/Cmd + (+ / = / - / 0) resizes the terminal from anywhere in shell mode
+    if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_' || e.key === '0')) {
+        e.preventDefault();
+        if (e.key === '+' || e.key === '=') {
+            window.TerminalZoom.zoomIn();
+        } else if (e.key === '-' || e.key === '_') {
+            window.TerminalZoom.zoomOut();
+        } else {
+            window.TerminalZoom.resetZoom();
+        }
+        return;
+    }
+
+    // Plain + / - resizes the terminal when the shell command line is empty
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && inputBuf.length === 0 && (e.key === '+' || e.key === '-')) {
+        e.preventDefault();
+        if (e.key === '+') {
+            window.TerminalZoom.zoomIn();
+        } else {
+            window.TerminalZoom.zoomOut();
+        }
+        return;
+    }
+
     // Ctrl+L clears the terminal screen
     if (e.ctrlKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();
@@ -597,7 +798,15 @@ BOOT.forEach(line => printLine(line));
 scrollBottom();
 
 const courseParam = new URLSearchParams(window.location.search).get('course');
-if (courseParam === 'java' && window.JavaCourse) {
+if (courseParam === 'c' && window.CCourse) {
+    window.CCourse.setupTerminal({
+        commands:     COMMANDS,
+        virtualFiles: VIRTUAL_FILES,
+        termShell,
+        printLine,
+        scrollBottom,
+    });
+} else if (courseParam === 'java' && window.JavaCourse) {
     window.JavaCourse.setupTerminal({
         commands:     COMMANDS,
         virtualFiles: VIRTUAL_FILES,

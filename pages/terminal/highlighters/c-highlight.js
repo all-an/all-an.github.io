@@ -4,12 +4,21 @@
 
 // C type specifiers that introduce a function or variable definition
 const C_TYPES = new Set([
-    'int', 'char', 'long', 'short', 'float', 'double', 'void', 'unsigned', 'signed', 'bool', 'size_t', 'const',
+    'int', 'char', 'long', 'short', 'float', 'double', 'void', 'unsigned', 'signed', 'bool', '_Bool',
+    'size_t', 'ssize_t', 'ptrdiff_t', 'uintptr_t', 'intptr_t',
+    'int8_t', 'uint8_t', 'int16_t', 'uint16_t', 'int32_t', 'uint32_t', 'int64_t', 'uint64_t',
+    'const', 'volatile', 'static', 'extern', 'register', 'inline', 'restrict',
+    'struct', 'union', 'enum', 'typedef',
 ]);
 
-// Core C control and built-in keywords
+// Core C control, inline asm, and standard library keywords
 const C_KEYWORDS = new Set([
-    'return', 'if', 'else', 'for', 'while', 'do', 'break', 'continue', 'printf', 'puts', 'putchar', 'NULL',
+    'return', 'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break', 'continue', 'goto',
+    'sizeof', 'asm', '__asm', '__asm__', '__volatile__',
+    'printf', 'snprintf', 'sprintf', 'puts', 'putchar',
+    'malloc', 'calloc', 'realloc', 'free', 'memcpy', 'memset',
+    'strlen', 'strcmp', 'strncmp', 'strcpy', 'strncpy', 'strcat',
+    'NULL', 'true', 'false', 'INT_MAX', 'INT_MIN', 'UINT32_MAX',
 ]);
 
 // Splits a single C source line into `{ text, cls }` segments for strings, definitions, and variables.

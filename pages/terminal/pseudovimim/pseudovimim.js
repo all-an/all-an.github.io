@@ -68,6 +68,13 @@ const VIMST_GUIDE_LINES = [
     '  :vimst           Toggle this Vim instructions split',
     '  :next / :prev    Next or previous course part',
     '  :part <N>        Jump directly to part N',
+    '  :restart         Restart course from the beginning (resets score)',
+    '',
+    'Terminal Size & Font Scaling:',
+    '  + / -            Increase / reduce terminal & font size (NORMAL)',
+    '  Ctrl++ / Ctrl+-  Resize from any mode (Ctrl+0 resets to 100%)',
+    '  :font <8-36>     Set exact font size in px (e.g. :font 14)',
+    '  :font show       Show actual font size in command bar (:font reset)',
 ];
 
 // DOM elements inside `#vim-container`
@@ -234,7 +241,9 @@ function buildBufferRow(lineText, rowIndex) {
         content.textContent = ' ';
     }
 
-    row.appendChild(content);
+    const rowBody = document.createElement('span');
+    rowBody.className = 'vim-row-body';
+    rowBody.appendChild(content);
 
     // Append inline evaluation output (Ctrl+E) on the same line in a distinct color
     const evalInfo = vimInlineResults[rowIndex];
@@ -242,9 +251,10 @@ function buildBufferRow(lineText, rowIndex) {
         const evalSpan = document.createElement('span');
         evalSpan.className   = 'vim-eval-result' + (evalInfo.isError ? ' error' : '');
         evalSpan.textContent = `# => ${evalInfo.text}`;
-        row.appendChild(evalSpan);
+        rowBody.appendChild(evalSpan);
     }
 
+    row.appendChild(rowBody);
     return row;
 }
 
@@ -285,7 +295,10 @@ function buildSplitBufferRow(lineText, rowIndex) {
         content.textContent = ' ';
     }
 
-    row.appendChild(content);
+    const rowBody = document.createElement('span');
+    rowBody.className = 'vim-row-body';
+    rowBody.appendChild(content);
+    row.appendChild(rowBody);
     return row;
 }
 
@@ -549,18 +562,32 @@ async function handleCtrlE() {
         renderVim();
 
         try {
-            const result = await window.CasmRunner.evaluateVimTarget(vimLines, vimCursorRow, lang);
+            let result = await window.CasmRunner.evaluateVimTarget(vimLines, vimCursorRow, lang);
+            if (vimActiveCourse && typeof vimActiveCourse.formatEvalResult === 'function') {
+                result = vimActiveCourse.formatEvalResult(result);
+            }
             if (result && result.text) {
                 vimInlineResults[result.targetRow] = {
                     text:    result.text,
                     isError: result.isError,
                 };
-                setStatusMessage(`Evaluated line ${result.targetRow + 1}`, false);
+                if (result.isError) {
+                    setStatusMessage(result.text, true);
+                } else {
+                    setStatusMessage(`Evaluated line ${result.targetRow + 1}`, false);
+                }
+                if (vimSplitActive && vimSplitKind === 'score' && vimActiveCourse && typeof vimActiveCourse.getScoreSplitData === 'function') {
+                    openSplitPane('score', vimActiveCourse.getScoreSplitData());
+                }
             } else {
                 setStatusMessage('Nothing to evaluate on this line', false);
             }
         } catch (err) {
-            setStatusMessage(`Runner error: ${err.message || err}`, true);
+            const errMsg = `Runner error: ${err.message || err}`;
+            setStatusMessage(
+                vimActiveCourse ? `${errMsg} — type :hint` : errMsg,
+                true
+            );
         }
         renderVim();
         return;
@@ -690,7 +717,7 @@ function executeExCommand(rawCmd) {
             if (vimActiveCourse) {
                 setStatusMessage(`E492: Not an editor command: ${trimmed}`, true);
             } else {
-                setStatusMessage('Keys: i/a/o/O (insert), Esc (normal), Ctrl+E (eval), hjkl/0/$/w/b/gg/G, x/dd/yy/p/u, :w :q :wq', false);
+                setStatusMessage('Keys: i/a/o/O (insert), Esc (normal), Ctrl+E (eval), +/- (resize), hjkl/0/$/w/b/gg/G, x/dd/yy/p/u, :w :q :wq', false);
             }
             renderVim();
             break;
@@ -772,6 +799,27 @@ function executeExCommand(rawCmd) {
             renderVim();
             break;
 
+        case 'restart':
+            if (vimActiveCourse && typeof vimActiveCourse.restartCourse === 'function') {
+                const stepResult = vimActiveCourse.restartCourse();
+                vimLines         = stepResult.lines;
+                vimCursorRow     = vimLines.length - 1;
+                vimCursorCol     = 0;
+                vimUndoStack     = [];
+                vimInlineResults = {};
+                vimDirty         = false;
+                closeSplitPane();
+                if (vimFilesRef && vimFilename) {
+                    vimFilesRef[vimFilename] = vimLines.join('\n');
+                }
+                clampCursor();
+                setStatusMessage('Course restarted from the beginning (score & progress reset) — type :next for Part 1', false);
+            } else {
+                setStatusMessage(`E492: Not an editor command: ${trimmed}`, true);
+            }
+            renderVim();
+            break;
+
         case 'hint':
             if (vimActiveCourse && typeof vimActiveCourse.getHintSplitData === 'function') {
                 if (vimSplitActive && vimSplitKind === 'hint') {
@@ -817,6 +865,31 @@ function executeExCommand(rawCmd) {
                     highlight: false,
                 });
                 setStatusMessage('Vim instructions opened in right split — Tab/Ctrl+W to focus & scroll (:vimst or :q to close)', false);
+            }
+            renderVim();
+            break;
+
+        case 'font':
+            if (!window.TerminalZoom) {
+                setStatusMessage('Font controls are not available', true);
+            } else {
+                const sub = (args[0] || '').toLowerCase();
+                if (sub === 'show') {
+                    const computedPx = parseFloat(window.getComputedStyle(container).fontSize);
+                    const px = Number.isNaN(computedPx)
+                        ? window.TerminalZoom.getFontSize()
+                        : Math.round(computedPx * 10) / 10;
+                    const mode = window.TerminalZoom.isCustomFont() ? 'custom' : 'auto';
+                    setStatusMessage(`Font: ${px}px Courier New (${mode}, terminal: ${window.TerminalZoom.getPercent()}%)`, false);
+                } else if (sub === 'reset') {
+                    const px = window.TerminalZoom.resetFontSize();
+                    setStatusMessage(`Font size reset to ${px}px (auto)`, false);
+                } else if (sub !== '' && !Number.isNaN(Number(sub))) {
+                    const applied = window.TerminalZoom.setFontSize(Number(sub));
+                    setStatusMessage(`Font size set to ${applied}px`, false);
+                } else {
+                    setStatusMessage(`Usage: :font <${window.TerminalZoom.minFont}-${window.TerminalZoom.maxFont}> | :font show | :font reset`, true);
+                }
             }
             renderVim();
             break;
@@ -886,6 +959,16 @@ function handleNormalKey(e) {
             }
         }
         renderVim();
+        return;
+    }
+
+    // In NORMAL mode (left pane or right split), plain + / - resizes the terminal unless waiting for r<char>
+    if (vimPendingKey !== 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '+' || e.key === '-')) {
+        if (window.TerminalZoom) {
+            const pct = e.key === '+' ? window.TerminalZoom.zoomIn() : window.TerminalZoom.zoomOut();
+            setStatusMessage(`Terminal size: ${pct}% (+ / - to resize, Ctrl+0 reset)`, false);
+            renderVim();
+        }
         return;
     }
 
@@ -1316,6 +1399,23 @@ document.addEventListener('keydown', e => {
 
     e.preventDefault();
     e.stopImmediatePropagation();
+
+    // Ctrl/Cmd + (+ / = / - / 0) resizes the terminal from any Vim mode (NORMAL, INSERT, COMMAND)
+    if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_' || e.key === '0')) {
+        if (window.TerminalZoom) {
+            let pct;
+            if (e.key === '+' || e.key === '=') {
+                pct = window.TerminalZoom.zoomIn();
+            } else if (e.key === '-' || e.key === '_') {
+                pct = window.TerminalZoom.zoomOut();
+            } else {
+                pct = window.TerminalZoom.resetZoom();
+            }
+            setStatusMessage(`Terminal size: ${pct}% (+ / - to resize, Ctrl+0 reset)`, false);
+            renderVim();
+        }
+        return;
+    }
 
     // Ctrl+E evaluates the current line or function block inline
     if (e.ctrlKey && e.key.toLowerCase() === 'e') {
