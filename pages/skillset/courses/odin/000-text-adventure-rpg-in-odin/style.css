@@ -59,6 +59,11 @@ h1 { font-size: 36px; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 
 .step pre { background: var(--color-background-secondary); border: 1px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 12px 14px; margin-bottom: 0.9rem; overflow-x: auto; }
 .step pre code { font-family: var(--font-mono); font-size: 16px; background: none; padding: 0; }
 
+/* file & line placement badge shown above each code snippet */
+.file-loc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-family: var(--font-mono); font-size: 14px; color: var(--color-text-secondary); background: #16161b; border: 1px solid var(--color-border-tertiary); border-bottom: none; border-radius: var(--border-radius-md) var(--border-radius-md) 0 0; padding: 7px 12px; }
+.file-loc strong { color: var(--color-accent); font-weight: 600; }
+.file-loc + pre { border-top-left-radius: 0; border-top-right-radius: 0; }
+
 /* reference tables inside steps (e.g. LLDB vs GDB cheat sheet, types, allocators) */
 .ref-table-wrap { overflow-x: auto; border: 1px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); margin-bottom: 0.9rem; }
 .ref-table { width: 100%; border-collapse: collapse; font-size: 16px; }
