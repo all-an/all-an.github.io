@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coin Catcher in Pygame (HTML / WASM) — Python Courses</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top-links">
+    <a class="back" href="../python.html">← Python Courses</a>
+    <a class="back" href="../bookmarks/">🔖 Bookmarks</a>
+  </div>
+
+  <h1>Coin Catcher in Pygame (Compile to HTML)</h1>
+  <div class="meta">
+    <span class="badge badge-cat">Games &amp; Pygame</span>
+    <span class="badge" id="statusBadge"></span>
+  </div>
+
+  <!-- lets the visitor override this course's status; saved to localStorage
+       so it persists and is picked up by the courses list -->
+  <div class="actions">
+    <button id="markDone">Mark done</button>
+    <button id="markPlanned">Mark planned</button>
+    <button id="markInProgress">Mark in progress</button>
+  </div>
+
+  <p class="desc">Build a super simple <strong>Pygame</strong> game (<code>Coin Catcher</code>), compile it into static <strong>HTML + WebAssembly</strong> using <code>pygbag</code>, and deploy it directly into the Desktop section of <code>pages/games/unfinished-games.html</code> — zero backend required, works on Live Server and GitHub Pages.</p>
+
+  <details class="explain toc">
+    <summary>Full 11-Step Pygame-to-HTML Tutorial Index</summary>
+    <ol class="toc-list">
+      <li><a href="#step-1">1. Create a Clean Project Folder &amp; Virtual Environment</a></li>
+      <li><a href="#step-2">2. Install pygame-ce &amp; pygbag</a></li>
+      <li><a href="#step-3">3. Understand Pygbag's Three Browser/WASM Rules</a></li>
+      <li><a href="#step-4">4. Set Up Window, Constants &amp; Async Game Loop</a></li>
+      <li><a href="#step-5">5. Add Player Movement &amp; Screen Clamping</a></li>
+      <li><a href="#step-6">6. Spawn Coins, Collisions &amp; Score HUD</a></li>
+      <li><a href="#step-7">7. Run &amp; Debug with pdb (Walkthrough &amp; Cheat Sheet)</a></li>
+      <li><a href="#step-8">8. Preview Live in the Browser with Pygbag</a></li>
+      <li><a href="#step-9">9. Compile to Static HTML + WebAssembly (--build)</a></li>
+      <li><a href="#step-10">10. Deploy to desktop-games/ &amp; Link in unfinished-games.html</a></li>
+      <li><a href="#step-11">11. Complete main.py Listing, Gotchas &amp; Extensions</a></li>
+    </ol>
+  </details>
+
+  <!-- Step 1 -->
+  <section class="step" id="step-1">
+    <div class="step-head">
+      <h2>Step 1 — Create a Clean Project Folder &amp; Virtual Environment</h2>
+      <button class="bookmark-btn" data-step="step-1" data-title="Create a Clean Project Folder & Virtual Environment" title="Bookmark this step">☆</button>
+    </div>
+    <p>Create your Pygame project folder <strong>outside</strong> the <code>all-an.github.io</code> repository so your Python <code>.venv</code> never gets committed to GitHub Pages. Check Python 3 and set up an isolated virtual environment:</p>
+    <pre><code>python3 --version
+mkdir my-pygame &amp;&amp; cd my-pygame
+python3 -m venv .venv
+source .venv/bin/activate</code></pre>
+    <details class="explain">
+      <summary>Why keep the source project separate from all-an.github.io?</summary>
+      <p>GitHub Pages only needs the tiny static output generated inside <code>build/web/</code> (around 20–50 KB). Keeping your Python virtual environment and source assets in a separate folder keeps your website repository clean and fast to push.</p>
+    </details>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step" id="step-2">
+    <div class="step-head">
+      <h2>Step 2 — Install pygame-ce &amp; pygbag</h2>
+      <button class="bookmark-btn" data-step="step-2" data-title="Install pygame-ce & pygbag" title="Bookmark this step">☆</button>
+    </div>
+    <p>Install <code>pygame-ce</code> (Pygame Community Edition) and <code>pygbag</code> (the Python-to-WebAssembly packager for Pygame):</p>
+    <pre><code>pip install pygame-ce pygbag</code></pre>
+    <p>Verify both packages installed cleanly:</p>
+    <pre><code>python -c "import pygame; print(pygame.__version__)"
+pygbag --version</code></pre>
+    <details class="explain">
+      <summary>Why pygame-ce instead of legacy pygame?</summary>
+      <p><code>pygame-ce</code> is the actively maintained community fork with faster SDL2 rendering, better Python 3.12+ support, and first-class compatibility with <code>pygbag</code>'s WebAssembly runtime. It still imports with the exact same <code>import pygame</code> statement.</p>
+    </details>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step" id="step-3">
+    <div class="step-head">
+      <h2>Step 3 — Understand Pygbag's Three Browser / WASM Rules</h2>
+      <button class="bookmark-btn" data-step="step-3" data-title="Understand Pygbag's Three Browser / WASM Rules" title="Bookmark this step">☆</button>
+    </div>
+    <p>Browsers run JavaScript and WebAssembly on a single main UI thread. For a Pygame script to run smoothly in the browser without freezing the tab, follow three strict rules:</p>
+    <ol>
+      <li><strong>Entry filename:</strong> your entry script <strong>must</strong> be named <code>main.py</code> at the root of the project folder.</li>
+      <li><strong>Async game loop:</strong> wrap your game in <code>async def main():</code> and call <code>await asyncio.sleep(0)</code> at the end of every frame so the browser can paint and process events.</li>
+      <li><strong>No blocking calls:</strong> never call <code>time.sleep()</code> or <code>input()</code>; use <code>pygame.time.Clock()</code> and Pygame events instead.</li>
+    </ol>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Desktop Python Habit</th>
+            <th>Pygbag / Browser-Safe Equivalent</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>def main():</code></td><td><code>async def main():</code> + <code>asyncio.run(main())</code></td></tr>
+          <tr><td><code>time.sleep(0.016)</code></td><td><code>clock.tick(60)</code> + <code>await asyncio.sleep(0)</code></td></tr>
+          <tr><td><code>pygame.font.SysFont("Arial", 32)</code></td><td><code>pygame.font.Font(None, 32)</code> (built-in font, always available in WASM)</td></tr>
+          <tr><td><code>.mp3</code> sound effects</td><td><code>.ogg</code> audio files (universally supported in WASM SDL_mixer)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="step" id="step-4">
+    <div class="step-head">
+      <h2>Step 4 — Set Up Window, Constants &amp; Async Game Loop</h2>
+      <button class="bookmark-btn" data-step="step-4" data-title="Set Up Window, Constants & Async Game Loop" title="Bookmark this step">☆</button>
+    </div>
+    <p>Create <code>main.py</code> inside <code>my-pygame/</code> with the palette matching your site's dark theme, a 640×400 canvas, and the async loop skeleton:</p>
+    <pre><code class="language-python">import asyncio
+import random
+import pygame
+
+WIDTH, HEIGHT = 640, 400
+BG = (17, 17, 19)
+PLAYER_COLOR = (121, 192, 255)
+COIN_COLOR = (242, 204, 96)
+TEXT_COLOR = (232, 232, 234)
+
+
+async def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Coin Catcher")
+    clock = pygame.time.Clock()
+    font = pygame.font.Font(None, 32)  # built-in font works cleanly in WASM
+
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        screen.fill(BG)
+        pygame.display.flip()
+        clock.tick(60)
+        await asyncio.sleep(0)  # REQUIRED: yields back to the browser each frame
+
+    pygame.quit()
+
+
+asyncio.run(main())</code></pre>
+    <details class="explain">
+      <summary>What await asyncio.sleep(0) actually does</summary>
+      <p>On desktop Python, <code>await asyncio.sleep(0)</code> returns immediately with negligible cost. Inside <code>pygbag</code>'s Emscripten/WASM runtime, it hands control back to the browser's <code>requestAnimationFrame</code> scheduler so the canvas redraws, keyboard inputs arrive, and the tab stays responsive.</p>
+    </details>
+  </section>
+
+  <!-- Step 5 -->
+  <section class="step" id="step-5">
+    <div class="step-head">
+      <h2>Step 5 — Add Player Movement &amp; Screen Clamping</h2>
+      <button class="bookmark-btn" data-step="step-5" data-title="Add Player Movement & Screen Clamping" title="Bookmark this step">☆</button>
+    </div>
+    <p>Represent the player as a <code>pygame.Rect</code>, read both Arrow keys and WASD with <code>pygame.key.get_pressed()</code> for smooth continuous movement, and keep the player inside the window using <code>clamp_ip()</code>.</p>
+    <p><strong>1. In <code>main.py</code> inside <code>async def main():</code></strong>, insert <code>player</code> and <code>speed</code> right after <code>font = pygame.font.Font(None, 32)</code> and before <code>running = True</code>:</p>
+    <pre><code class="language-python">    font = pygame.font.Font(None, 32)  # existing line
+
+    # --- INSERT HERE ---
+    player = pygame.Rect(WIDTH // 2 - 20, HEIGHT // 2 - 20, 40, 40)
+    speed = 5
+    # -------------------
+
+    running = True                     # existing line</code></pre>
+    <p><strong>2. Inside the <code>while running:</code> loop</strong>, insert the movement and clamping block right after the <code>for event in pygame.event.get():</code> loop and before <code>screen.fill(BG)</code>, then draw the player right after <code>screen.fill(BG)</code>:</p>
+    <pre><code class="language-python">        for event in pygame.event.get():  # existing loop
+            if event.type == pygame.QUIT:
+                running = False
+
+        # --- INSERT HERE (before screen.fill(BG)) ---
+        keys = pygame.key.get_pressed()
+        if keys[pygame.K_LEFT] or keys[pygame.K_a]:
+            player.x -= speed
+        if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
+            player.x += speed
+        if keys[pygame.K_UP] or keys[pygame.K_w]:
+            player.y -= speed
+        if keys[pygame.K_DOWN] or keys[pygame.K_s]:
+            player.y += speed
+
+        player.clamp_ip(screen.get_rect())
+        # --------------------------------------------
+
+        screen.fill(BG)                   # existing line
+        # --- INSERT HERE (before pygame.display.flip()) ---
+        pygame.draw.rect(screen, PLAYER_COLOR, player, border_radius=6)
+        # --------------------------------------------------
+        pygame.display.flip()             # existing line</code></pre>
+    <details class="explain">
+      <summary>Why clamp_ip() beats 4 manual if-statements</summary>
+      <p><code>player.clamp_ip(screen.get_rect())</code> ("clamp in place") automatically restricts <code>player</code>'s top, bottom, left, and right edges within the screen rectangle in one readable C-backed call.</p>
+    </details>
+  </section>
+
+  <!-- Step 6 -->
+  <section class="step" id="step-6">
+    <div class="step-head">
+      <h2>Step 6 — Spawn Coins, Detect Collisions &amp; Render Score HUD</h2>
+      <button class="bookmark-btn" data-step="step-6" data-title="Spawn Coins, Detect Collisions & Render Score HUD" title="Bookmark this step">☆</button>
+    </div>
+    <p>Add a golden coin <code>pygame.Rect</code>, check axis-aligned bounding-box collisions with <code>player.colliderect(coin)</code>, increment the score, teleport the coin to a new random spot, and draw both shapes plus the HUD.</p>
+    <p><strong>1. In <code>main.py</code> inside <code>async def main():</code></strong>, insert <code>coin</code> and <code>score</code> right after <code>player = pygame.Rect(...)</code> and before <code>speed = 5</code>:</p>
+    <pre><code class="language-python">    player = pygame.Rect(WIDTH // 2 - 20, HEIGHT // 2 - 20, 40, 40)  # existing line
+
+    # --- INSERT HERE ---
+    coin = pygame.Rect(random.randint(20, WIDTH - 40), random.randint(20, HEIGHT - 40), 20, 20)
+    score = 0
+    # -------------------
+
+    speed = 5                                                         # existing line</code></pre>
+    <p><strong>2. Inside the <code>while running:</code> loop</strong>, insert the collision check right after <code>player.clamp_ip(screen.get_rect())</code> and update the drawing lines between <code>screen.fill(BG)</code> and <code>pygame.display.flip()</code>:</p>
+    <pre><code class="language-python">        player.clamp_ip(screen.get_rect())  # existing line
+
+        # --- INSERT HERE (collision check) ---
+        if player.colliderect(coin):
+            score += 1
+            coin.topleft = (random.randint(20, WIDTH - 40), random.randint(20, HEIGHT - 40))
+        # -------------------------------------
+
+        screen.fill(BG)                     # existing line
+        # --- INSERT coin + HUD around existing player draw ---
+        pygame.draw.rect(screen, COIN_COLOR, coin, border_radius=10)
+        pygame.draw.rect(screen, PLAYER_COLOR, player, border_radius=6)  # existing line
+        screen.blit(font.render(f"Score: {score}", True, TEXT_COLOR), (14, 12))
+        # -----------------------------------------------------
+        pygame.display.flip()               # existing line</code></pre>
+  </section>
+
+  <!-- Step 7 -->
+  <section class="step" id="step-7">
+    <div class="step-head">
+      <h2>Step 7 — Run &amp; Debug Natively with pdb (Walkthrough &amp; Cheat Sheet)</h2>
+      <button class="bookmark-btn" data-step="step-7" data-title="Run & Debug Natively with pdb (Walkthrough & Cheat Sheet)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Always test your game as a normal desktop Python program first — syntax errors, tracebacks, and tweaks are instant:</p>
+    <pre><code>python main.py</code></pre>
+    <p>Python ships with a built-in command-line debugger called <strong><code>pdb</code></strong> (no install needed) that works just like LLDB and GDB. You can launch it in two ways:</p>
+
+    <h3>Option A: Zero-Edit Launch from the Terminal</h3>
+    <p>Start <code>main.py</code> paused at line 1 without modifying your code:</p>
+    <pre><code>python -m pdb main.py</code></pre>
+    <p>Set a breakpoint on the coin-collision line (e.g. line 41), then continue into the game loop:</p>
+    <pre><code>(Pdb) b 41               # pause whenever main.py reaches line 41
+(Pdb) b 41, score >= 3   # or a conditional breakpoint: only pause on the 3rd coin!
+(Pdb) c                  # run the game until the breakpoint hits</code></pre>
+
+    <h3>Option B: Inline <code>breakpoint()</code> (Fastest for Game Loops)</h3>
+    <p>Temporarily insert <code>breakpoint()</code> inside <code>main.py</code> right after <code>if player.colliderect(coin):</code> so the game runs at full 60 FPS until you actually catch a coin:</p>
+    <pre><code class="language-python">        if player.colliderect(coin):   # existing line
+            # --- INSERT TEMPORARILY TO DEBUG ---
+            breakpoint()
+            # -----------------------------------
+            score += 1                 # existing line</code></pre>
+    <p>Run <code>python main.py</code> normally, move your blue square onto the yellow coin, and your terminal drops straight into the <code>(Pdb)</code> prompt!</p>
+
+    <h3>Essential <code>pdb</code> Walkthrough</h3>
+    <ol>
+      <li><strong>See where you are paused</strong> (shows source lines around the current line with <code>-&gt;</code>):
+        <pre><code>(Pdb) l</code></pre>
+      </li>
+      <li><strong>Step over</strong> to execute <code>score += 1</code> and move to the next line:
+        <pre><code>(Pdb) n</code></pre>
+      </li>
+      <li><strong>Inspect live game state</strong> (any valid Python expression works!):
+        <pre><code>(Pdb) p score
+1
+(Pdb) p player, coin
+(&lt;rect(280, 190, 40, 40)&gt;, &lt;rect(295, 200, 20, 20)&gt;)
+(Pdb) p player.topleft
+(280, 190)
+(Pdb) pp locals()    # pretty-print ALL local variables in the current frame</code></pre>
+      </li>
+      <li><strong>Modify variables on the fly</strong> while paused (prefix with <code>!</code> so names like <code>c</code>, <code>n</code>, or <code>s</code> never clash with pdb commands):
+        <pre><code>(Pdb) !score = 99
+(Pdb) !speed = 12</code></pre>
+      </li>
+      <li><strong>Inspect the call stack</strong>, then <strong>resume</strong> playing (or <strong>quit</strong>):
+        <pre><code>(Pdb) w              # where / backtrace
+(Pdb) c              # resume the game — watch Score jump to 99 and speed to 12!
+(Pdb) q              # exit pdb immediately</code></pre>
+      </li>
+    </ol>
+
+    <h3>Quick <code>pdb</code> Command Cheat Sheet</h3>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th>Short</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>break 41</code> / <code>break 41, cond</code></td><td><code>b 41</code></td><td>Set a breakpoint (optionally conditional) at line 41</td></tr>
+          <tr><td><code>clear 1</code></td><td><code>cl 1</code></td><td>Delete breakpoint #1 (or <code>cl</code> to clear all)</td></tr>
+          <tr><td><code>next</code></td><td><code>n</code></td><td>Step <strong>over</strong> (next line in current function)</td></tr>
+          <tr><td><code>step</code></td><td><code>s</code></td><td>Step <strong>into</strong> a function call</td></tr>
+          <tr><td><code>return</code></td><td><code>r</code></td><td>Continue until the current function returns</td></tr>
+          <tr><td><code>until 48</code></td><td><code>unt 48</code></td><td>Run until line 48 (great for exiting a loop)</td></tr>
+          <tr><td><code>continue</code></td><td><code>c</code></td><td>Resume execution until the next breakpoint</td></tr>
+          <tr><td><code>list</code> / <code>longlist</code></td><td><code>l</code> / <code>ll</code></td><td>Show surrounding source lines / full current function</td></tr>
+          <tr><td><code>p &lt;expr&gt;</code> / <code>pp &lt;expr&gt;</code></td><td><code>p</code> / <code>pp</code></td><td>Evaluate and print (or pretty-print) any expression</td></tr>
+          <tr><td><code>!&lt;stmt&gt;</code></td><td><code>!</code></td><td>Execute a Python statement (e.g. <code>!score = 99</code>)</td></tr>
+          <tr><td><code>where</code></td><td><code>w</code> / <code>bt</code></td><td>Show the call stack (backtrace)</td></tr>
+          <tr><td><code>up</code> / <code>down</code></td><td><code>u</code> / <code>d</code></td><td>Move up or down stack frames to inspect callers</td></tr>
+          <tr><td><code>quit</code></td><td><code>q</code></td><td>Abort and exit <code>pdb</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="explain">
+      <summary>Important before compiling with Pygbag + post-mortem debugging</summary>
+      <p><strong>Remove <code>breakpoint()</code> before running <code>pygbag</code>:</strong> <code>pdb</code> blocks waiting for terminal stdin, which freezes a browser tab. (You can also disable all <code>breakpoint()</code> calls temporarily on desktop with <code>PYTHONBREAKPOINT=0 python main.py</code>.) <strong>Post-mortem debugging:</strong> if your game crashes with an exception, run <code>python -m pdb -c continue main.py</code> — Python runs normally until an unhandled exception occurs, then drops you into <code>(Pdb)</code> at the exact crashing frame so you can inspect every variable that caused the crash!</p>
+    </details>
+  </section>
+
+  <!-- Step 8 -->
+  <section class="step" id="step-8">
+    <div class="step-head">
+      <h2>Step 8 — Preview Live in the Browser with Pygbag</h2>
+      <button class="bookmark-btn" data-step="step-8" data-title="Preview Live in the Browser with Pygbag" title="Bookmark this step">☆</button>
+    </div>
+    <p>Before copying anything into your website, test the WebAssembly build directly using <code>pygbag</code>'s built-in local dev server:</p>
+    <pre><code>pygbag --ume_block 0 .</code></pre>
+    <p>Open <code>http://localhost:8000</code> in your browser (add <code>#debug</code> to the URL — <code>http://localhost:8000/#debug</code> — to see live Python console output and tracebacks inside the page!). Press <code>Ctrl+C</code> in the terminal when finished.</p>
+  </section>
+
+  <!-- Step 9 -->
+  <section class="step" id="step-9">
+    <div class="step-head">
+      <h2>Step 9 — Compile to Static HTML + WebAssembly (--build)</h2>
+      <button class="bookmark-btn" data-step="step-9" data-title="Compile to Static HTML + WebAssembly (--build)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Generate the standalone static web bundle without starting a server:</p>
+    <pre><code>pygbag --build --ume_block 0 .</code></pre>
+    <p>Pygbag creates a <code>build/web/</code> directory ready for any static host:</p>
+    <pre><code>build/web/
+├── index.html       # Loads CPython/Pygame WASM runtime + mounts canvas
+├── my-pygame.apk    # Zip archive containing your main.py + any local assets
+└── favicon.png</code></pre>
+    <details class="explain">
+      <summary>What --ume_block 0 does (and when to remove it)</summary>
+      <p>Browsers block WebAudio until the user clicks or presses a key ("User Media Engagement"). By default, <code>pygbag</code> pauses on a "Ready to start!" click screen. Passing <code>--ume_block 0</code> skips that screen so silent games start immediately; remove <code>--ume_block 0</code> later if you add <code>pygame.mixer</code> music or sound effects.</p>
+    </details>
+  </section>
+
+  <!-- Step 10 -->
+  <section class="step" id="step-10">
+    <div class="step-head">
+      <h2>Step 10 — Deploy to desktop-games/ &amp; Link in unfinished-games.html</h2>
+      <button class="bookmark-btn" data-step="step-10" data-title="Deploy to desktop-games/ & Link in unfinished-games.html" title="Bookmark this step">☆</button>
+    </div>
+    <p><strong>1. Copy only <code>build/web/*</code></strong> into a new folder inside your site's <code>pages/games/desktop-games/</code> directory:</p>
+    <pre><code>mkdir -p /Users/allanabrahao/Public/code/all-an.github.io/pages/games/desktop-games/coin-catcher
+cp -r build/web/* /Users/allanabrahao/Public/code/all-an.github.io/pages/games/desktop-games/coin-catcher/</code></pre>
+    <p><strong>2. Add the game button</strong> inside the <strong>Desktop</strong> <code>&lt;div class="links"&gt;</code> of <code>all-an.github.io/pages/games/unfinished-games.html</code>, right after the <code>simple-platformer-zero</code> link:</p>
+    <pre><code>    &lt;a class="link" href="desktop-games/simple-platformer-zero/index.html"&gt;simple-platformer-zero&lt;/a&gt;
+    &lt;!-- INSERT HERE --&gt;
+    &lt;a class="link" href="desktop-games/coin-catcher/index.html"&gt;Coin Catcher (Pygame)&lt;/a&gt;
+  &lt;/div&gt;</code></pre>
+    <p><strong>3. Play it via Live Server or GitHub Pages:</strong> open <code>http://127.0.0.1:5500/all-an.github.io/pages/games/unfinished-games.html</code> and click <strong>Coin Catcher (Pygame)</strong>.</p>
+    <details class="explain">
+      <summary>Why HTTP is required &amp; how assets work on GitHub Pages</summary>
+      <p><strong>HTTP / HTTPS required:</strong> WebAssembly cannot be fetched from <code>file://</code> URLs; always open through VS Code Live Server (<code>127.0.0.1:5500</code>), <code>python3 -m http.server</code>, or GitHub Pages HTTPS. <strong>Images &amp; sounds:</strong> place assets inside <code>my-pygame/</code> and load them with relative paths (e.g. <code>pygame.image.load("player.png")</code>) — <code>pygbag</code> packs them into the <code>.apk</code> automatically. Prefer <code>.ogg</code> over <code>.mp3</code> for browser audio. <strong>Tiny repo size:</strong> because <code>index.html</code> loads the CPython/Pygame WASM runtime from CDN, your committed <code>coin-catcher/</code> folder stays ~20–50 KB.</p>
+    </details>
+  </section>
+
+  <!-- Step 11 -->
+  <section class="step" id="step-11">
+    <div class="step-head">
+      <h2>Step 11 — Complete main.py Listing &amp; Next Ideas</h2>
+      <button class="bookmark-btn" data-step="step-11" data-title="Complete main.py Listing & Next Ideas" title="Bookmark this step">☆</button>
+    </div>
+    <p>Expand the full, ready-to-run <code>main.py</code> below to copy into <code>my-pygame/main.py</code>:</p>
+    <details class="explain" open>
+      <summary>Full single-file listing: main.py</summary>
+      <pre><code class="language-python">import asyncio
+import random
+import pygame
+
+WIDTH, HEIGHT = 640, 400
+BG = (17, 17, 19)
+PLAYER_COLOR = (121, 192, 255)
+COIN_COLOR = (242, 204, 96)
+TEXT_COLOR = (232, 232, 234)
+
+
+async def main():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Coin Catcher")
+    clock = pygame.time.Clock()
+    font = pygame.font.Font(None, 32)  # built-in font (works cleanly in WASM)
+
+    player = pygame.Rect(WIDTH // 2 - 20, HEIGHT // 2 - 20, 40, 40)
+    coin = pygame.Rect(random.randint(20, WIDTH - 40), random.randint(20, HEIGHT - 40), 20, 20)
+    score = 0
+    speed = 5
+
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        keys = pygame.key.get_pressed()
+        if keys[pygame.K_LEFT] or keys[pygame.K_a]:
+            player.x -= speed
+        if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
+            player.x += speed
+        if keys[pygame.K_UP] or keys[pygame.K_w]:
+            player.y -= speed
+        if keys[pygame.K_DOWN] or keys[pygame.K_s]:
+            player.y += speed
+
+        player.clamp_ip(screen.get_rect())
+
+        if player.colliderect(coin):
+            score += 1
+            coin.topleft = (random.randint(20, WIDTH - 40), random.randint(20, HEIGHT - 40))
+
+        screen.fill(BG)
+        pygame.draw.rect(screen, COIN_COLOR, coin, border_radius=10)
+        pygame.draw.rect(screen, PLAYER_COLOR, player, border_radius=6)
+        screen.blit(font.render(f"Score: {score}", True, TEXT_COLOR), (14, 12))
+
+        pygame.display.flip()
+        clock.tick(60)
+        await asyncio.sleep(0)  # REQUIRED for browser/WASM!
+
+    pygame.quit()
+
+
+asyncio.run(main())</code></pre>
+    </details>
+    <details class="explain">
+      <summary>Ideas to extend Coin Catcher once it runs in your browser</summary>
+      <p><strong>1. Countdown timer:</strong> add a 30-second round using <code>pygame.time.get_ticks()</code> and press <code>R</code> to restart. <strong>2. Moving hazards:</strong> spawn red bouncing blocks that end the round on collision. <strong>3. Pickup sound:</strong> drop a <code>coin.ogg</code> next to <code>main.py</code>, play it with <code>pygame.mixer.Sound("coin.ogg").play()</code>, and rebuild without <code>--ume_block 0</code>. <strong>4. Persistent high score in browser <code>localStorage</code>:</strong> in WASM (<code>sys.platform == "emscripten"</code>), import <code>platform</code> and read/write <code>platform.window.localStorage.setItem("coin_best", str(best))</code>!</p>
+    </details>
+  </section>
+
+</div>
+<script src="python-highlight.js"></script>
+<script src="line-numbers.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

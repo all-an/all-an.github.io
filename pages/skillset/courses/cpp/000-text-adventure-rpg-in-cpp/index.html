@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Text Adventure RPG in C++ — C++ Courses</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top-links">
+    <a class="back" href="../cpp.html">← C++ Courses</a>
+    <a class="back" href="../bookmarks/">🔖 Bookmarks</a>
+  </div>
+
+  <h1>Text Adventure RPG in C++</h1>
+  <div class="meta">
+    <span class="badge badge-cat">Core Language</span>
+    <span class="badge" id="statusBadge"></span>
+  </div>
+
+  <!-- lets the visitor override this course's status; saved to localStorage
+       so it persists and is picked up by the courses list -->
+  <div class="actions">
+    <button id="markDone">Mark done</button>
+    <button id="markPlanned">Mark planned</button>
+    <button id="markInProgress">Mark in progress</button>
+  </div>
+
+  <p class="desc">A complete, start-to-finish C++ language reference disguised as a single-file (<code>main.cpp</code>) text adventure RPG. Built with <code>clang++</code> and debugged live with <code>lldb</code> — covering every core and modern C++ feature from fundamental types and LLDB stepping through RAII, move semantics, smart pointers, polymorphism, STL containers, ranges, templates, concepts, <code>constexpr</code>, exceptions, filesystem, concurrency, coroutines, and sanitizers.</p>
+
+  <details class="explain toc">
+    <summary>Full 32-Step Language Reference Index</summary>
+    <ol class="toc-list">
+      <li><a href="#step-1">1. Toolchain Setup: clang++ &amp; lldb</a></li>
+      <li><a href="#step-2">2. Hello World &amp; Debug Compilation</a></li>
+      <li><a href="#step-3">3. Debugging with LLDB (Walkthrough &amp; Cheat Sheet)</a></li>
+      <li><a href="#step-4">4. Fundamental Types, Literals, auto &amp; constexpr</a></li>
+      <li><a href="#step-5">5. Operators, Bitwise Flags &amp; Named Casts</a></li>
+      <li><a href="#step-6">6. Control Flow, Init-Statements &amp; Structured Bindings</a></li>
+      <li><a href="#step-7">7. Functions, Overloading, Default Args &amp; Inline</a></li>
+      <li><a href="#step-8">8. References, Raw Pointers, nullptr &amp; Const-Correctness</a></li>
+      <li><a href="#step-9">9. Namespaces, Scopes, Storage Duration &amp; ADL</a></li>
+      <li><a href="#step-10">10. I/O Streams, Stringstreams &amp; Testable Input</a></li>
+      <li><a href="#step-11">11. std::string, std::string_view, Raw Literals &amp; Formatting</a></li>
+      <li><a href="#step-12">12. Structs, Classes, Encapsulation, Constructors &amp; this</a></li>
+      <li><a href="#step-13">13. Scoped Enums (enum class), using enum &amp; Unions</a></li>
+      <li><a href="#step-14">14. Vocabulary Types: optional, variant, any, pair &amp; tuple</a></li>
+      <li><a href="#step-15">15. Operator Overloading, Spaceship (&lt;=&gt;) &amp; User Literals</a></li>
+      <li><a href="#step-16">16. RAII, Value Categories, Move Semantics &amp; Rule of 0/3/5</a></li>
+      <li><a href="#step-17">17. Smart Pointers: unique_ptr, shared_ptr &amp; weak_ptr</a></li>
+      <li><a href="#step-18">18. Inheritance, Virtual Dispatch, Vtables, override &amp; RTTI</a></li>
+      <li><a href="#step-19">19. Sequence Containers, std::span &amp; Iterator Categories</a></li>
+      <li><a href="#step-20">20. Maps, Hash Tables, Sets, Bitsets &amp; Adapters</a></li>
+      <li><a href="#step-21">21. Lambdas, Functors, std::function &amp; Command Dispatch</a></li>
+      <li><a href="#step-22">22. &lt;algorithm&gt;, &lt;numeric&gt; &amp; C++20 &lt;ranges&gt; Pipelines</a></li>
+      <li><a href="#step-23">23. Function &amp; Class Templates, Specialization &amp; NTTPs</a></li>
+      <li><a href="#step-24">24. Variadic Templates, Fold Expressions &amp; Perfect Forwarding</a></li>
+      <li><a href="#step-25">25. Type Traits, if constexpr, SFINAE &amp; C++20 Concepts</a></li>
+      <li><a href="#step-26">26. Compile-Time C++: constexpr, consteval &amp; constinit</a></li>
+      <li><a href="#step-27">27. Error Handling: Exceptions, noexcept, from_chars &amp; expected</a></li>
+      <li><a href="#step-28">28. File I/O, &lt;filesystem&gt;, &lt;random&gt;, &lt;chrono&gt; &amp; &lt;regex&gt;</a></li>
+      <li><a href="#step-29">29. Concurrency: thread, jthread, mutex, atomic &amp; future</a></li>
+      <li><a href="#step-30">30. C++20 Coroutines, Modules &amp; C++23 Highlights</a></li>
+      <li><a href="#step-31">31. Preprocessor, Attributes, UB, source_location &amp; Sanitizers</a></li>
+      <li><a href="#step-32">32. Ship It: Complete Single-File main.cpp &amp; Deep LLDB Session</a></li>
+    </ol>
+  </details>
+
+  <!-- Step 1 -->
+  <section class="step" id="step-1">
+    <div class="step-head">
+      <h2>Step 1 — Verify Your Toolchain (clang++ &amp; lldb)</h2>
+      <button class="bookmark-btn" data-step="step-1" data-title="Verify Your Toolchain (clang++ & lldb)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Everything in this course lives in one file, <code>main.cpp</code>, compiled straight to a native executable with <code>clang++</code> and inspected live in memory with <code>lldb</code>. On <strong>macOS</strong>, install Apple's Command Line Tools (which ship both <code>clang++</code> and <code>lldb</code>):</p>
+    <pre><code>xcode-select --install</code></pre>
+    <p>On <strong>Linux</strong> (Debian/Ubuntu, Fedora, Arch), install Clang and LLDB from your package manager:</p>
+    <pre><code># Debian / Ubuntu
+sudo apt update &amp;&amp; sudo apt install -y clang lldb
+
+# Fedora
+sudo dnf install -y clang lldb
+
+# Arch Linux
+sudo pacman -S --needed clang lldb</code></pre>
+    <p>Verify both tools print their version banners:</p>
+    <pre><code>clang++ --version
+lldb --version</code></pre>
+    <details class="explain">
+      <summary>How clang++ turns main.cpp into a native binary (the 4 translation phases)</summary>
+      <p><strong>1. Preprocessing:</strong> expands <code>#include</code> headers, macros (<code>#define</code>), and conditional compilation (<code>#ifdef</code>) into a single translation unit. <strong>2. Compilation:</strong> parses C++ syntax, performs template instantiation and type checking, and lowers the AST to LLVM IR, then to assembly. <strong>3. Assembly:</strong> converts assembly into an object file (<code>.o</code>) of raw CPU instructions. <strong>4. Linking:</strong> connects your object file with the C++ standard library (<code>libc++</code> on macOS, <code>libstdc++</code> or <code>libc++</code> on Linux) to produce a standalone executable (Mach-O on macOS, ELF on Linux).</p>
+    </details>
+    <details class="explain">
+      <summary>C++ Standards: -std=c++17 vs -std=c++20 vs -std=c++23</summary>
+      <p>C++ evolves every three years without breaking older code. We start with <code>-std=c++17</code> in Steps 2–14 so every fundamental and C++17 vocabulary feature (<code>std::string_view</code>, <code>std::optional</code>, <code>std::variant</code>, structured bindings) works out of the box, then switch to <code>-std=c++20</code> from Step 15 onward for three-way comparison (<code>&lt;=&gt;</code>), Concepts, Ranges, <code>std::span</code>, <code>std::jthread</code>, and <code>std::source_location</code>. Always pass <code>-Wall -Wextra -Wpedantic</code> so Clang catches subtle bugs at compile time.</p>
+    </details>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step" id="step-2">
+    <div class="step-head">
+      <h2>Step 2 — Hello World &amp; Compiling with Debug Symbols (main.cpp)</h2>
+      <button class="bookmark-btn" data-step="step-2" data-title="Hello World & Compiling with Debug Symbols (main.cpp)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Create <code>main.cpp</code>. We start with two local variables — <code>std::string name</code> and <code>int count</code> — so Step 3's LLDB walkthrough can inspect and modify them live, plus a tiny <code>greet()</code> / <code>test</code> command-line dispatch so your single file can always self-test:</p>
+    <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+std::string greet(const std::string&amp; target) {
+    return "Hello, " + target + "!";
+}
+
+void run_tests() {
+    std::string result = greet("World");
+    if (result == "Hello, World!") {
+        std::cout &lt;&lt; "[pass] greet\n";
+    } else {
+        std::cout &lt;&lt; "[fail] greet: got \"" &lt;&lt; result &lt;&lt; "\"\n";
+    }
+}
+
+int main(int argc, char* argv[]) {
+    std::string name = "World";
+    int count = 1;
+
+    if (argc &gt; 1 &amp;&amp; std::string(argv[1]) == "test") {
+        run_tests();
+        return 0;
+    }
+
+    for (int i = 0; i &lt; count; ++i) {
+        std::cout &lt;&lt; greet(name) &lt;&lt; '\n';
+    }
+    return 0;
+}</code></pre>
+    <p>To debug properly, pass the <code>-g</code> flag to generate debug info and <code>-O0</code> to turn off compiler optimizations (so lines run in exact order and variables aren't optimized away):</p>
+    <pre><code>clang++ -std=c++17 -g -O0 main.cpp -o hello</code></pre>
+    <p>Verify it runs normally and passes its self-test:</p>
+    <pre><code>./hello
+./hello test</code></pre>
+    <details class="explain">
+      <summary>Why -g -O0 matters (and what hello.dSYM is on macOS)</summary>
+      <p><code>-g</code> embeds DWARF debug tables mapping every machine instruction back to a file, line number, variable name, and C++ type. On macOS, Apple Clang writes those DWARF symbols into a companion bundle named <code>hello.dSYM</code> right next to <code>hello</code>. Without <code>-O0</code>, an optimizing compiler (<code>-O2</code>) can inline <code>greet()</code>, fold <code>count</code> into a constant, and reorder lines — making stepping jump wildly. Develop and debug with <code>-g -O0</code>; ship releases with <code>-O2</code>.</p>
+    </details>
+    <details class="explain">
+      <summary>Why '\n' instead of std::endl?</summary>
+      <p><code>std::endl</code> writes a newline <em>and</em> forces an OS buffer flush on every single line, which can make output 10× slower in loops. Prefer <code>'\n'</code> unless you explicitly need to flush buffered output immediately (and note that reading from <code>std::cin</code> automatically flushes <code>std::cout</code> because they are tied).</p>
+    </details>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step" id="step-3">
+    <div class="step-head">
+      <h2>Step 3 — Debugging with LLDB on macOS &amp; Linux</h2>
+      <button class="bookmark-btn" data-step="step-3" data-title="Debugging with LLDB on macOS & Linux" title="Bookmark this step">☆</button>
+    </div>
+    <p>A debugger turns C++ from guesswork into X-ray vision. Launch <code>lldb</code> with your compiled binary (pass program arguments after <code>--</code>, e.g. <code>lldb -- ./hello test</code>):</p>
+    <pre><code>lldb ./hello</code></pre>
+    <h3>Essential Debugging Walkthrough</h3>
+    <p>Run these commands inside the <code>(lldb)</code> prompt one by one:</p>
+    <ol>
+      <li><strong>Set a breakpoint</strong> at the <code>main</code> function (or a specific line like <code>main.cpp:18</code>):
+        <pre><code>(lldb) b main</code></pre>
+      </li>
+      <li><strong>Start the program</strong> — execution pauses right at the entry of <code>main()</code>:
+        <pre><code>(lldb) run</code></pre>
+      </li>
+      <li><strong>Step over</strong> to the next line of code (run <code>n</code> a couple of times until you pass <code>std::string name = "World";</code> and <code>int count = 1;</code>):
+        <pre><code>(lldb) n</code></pre>
+      </li>
+      <li><strong>Inspect and modify your variables</strong> live while paused:
+        <pre><code>(lldb) fr v          # view ALL local variables in the current scope
+(lldb) p name        # print a specific variable or C++ expression
+(lldb) p count
+(lldb) p count = 99  # modify a variable on the fly!</code></pre>
+      </li>
+      <li><strong>Continue</strong> execution to the end (or next breakpoint) — watch it greet 99 times:
+        <pre><code>(lldb) c</code></pre>
+      </li>
+      <li><strong>Exit LLDB</strong>:
+        <pre><code>(lldb) q</code></pre>
+      </li>
+    </ol>
+    <h3>Quick Command Cheat Sheet</h3>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th>Short</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>breakpoint set --name main</code></td><td><code>b main</code></td><td>Pause when entering <code>main()</code></td></tr>
+          <tr><td><code>breakpoint set --file main.cpp --line 8</code></td><td><code>b main.cpp:8</code></td><td>Pause at line 8 of <code>main.cpp</code></td></tr>
+          <tr><td><code>run</code></td><td><code>r</code></td><td>Start (or restart) the program</td></tr>
+          <tr><td><code>next</code></td><td><code>n</code></td><td>Step <strong>over</strong> (next line in current function)</td></tr>
+          <tr><td><code>step</code></td><td><code>s</code></td><td>Step <strong>into</strong> a function call</td></tr>
+          <tr><td><code>finish</code></td><td><code>fin</code></td><td>Step <strong>out</strong> of the current function</td></tr>
+          <tr><td><code>frame variable</code></td><td><code>fr v</code></td><td>Show all local variables</td></tr>
+          <tr><td><code>print &lt;expr&gt;</code></td><td><code>p &lt;expr&gt;</code></td><td>Evaluate and print a variable or expression</td></tr>
+          <tr><td><code>continue</code></td><td><code>c</code></td><td>Resume running until the next breakpoint</td></tr>
+          <tr><td><code>list</code></td><td><code>l</code></td><td>Show source code around the current line</td></tr>
+          <tr><td><code>backtrace</code></td><td><code>bt</code></td><td>Show the call stack</td></tr>
+          <tr><td><code>quit</code></td><td><code>q</code></td><td>Exit LLDB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="explain">
+      <summary>Power LLDB moves: watchpoints, conditional breakpoints &amp; raw memory</summary>
+      <p><strong>Conditional breakpoint:</strong> <code>b main.cpp:27 -c "i == 50"</code> pauses only when the condition is true. <strong>Watchpoint:</strong> <code>watchpoint set variable count</code> triggers a hardware trap the instant <em>any</em> line of code writes to <code>count</code>'s memory address — priceless for catching stray pointer bugs. <strong>Raw memory inspection:</strong> <code>memory read -fx -c 16 &amp;count</code> (or GDB-style <code>x/16xb &amp;count</code>) dumps raw bytes directly from RAM, and <code>frame variable --raw name</code> peeks past LLDB's pretty-printer straight into <code>std::string</code>'s internal Small String Optimization layout.</p>
+    </details>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="step" id="step-4">
+    <div class="step-head">
+      <h2>Step 4 — Fundamental Types, Literals, auto, const &amp; constexpr</h2>
+      <button class="bookmark-btn" data-step="step-4" data-title="Fundamental Types, Literals, auto, const & constexpr" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++ is statically and strongly typed: every object has a fixed size, alignment, and representation known at compile time. Always prefer <strong>brace initialization</strong> (<code>{}</code>) to forbid silent narrowing conversions, and use fixed-width integers from <code>&lt;cstdint&gt;</code> whenever exact bit widths matter:</p>
+    <pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+
+constexpr int    MAX_HEALTH   = 100;         // compile-time constant
+constexpr double CRIT_MULT    = 1.5;         // IEEE-754 double precision
+constexpr bool   DEBUG_MODE   = true;
+constexpr char   PROMPT_CHAR  = '&gt;';
+
+// Fixed-width types, digit separators (C++14), binary/hex literals
+constexpr std::uint32_t STARTING_GOLD = 0'050u;
+constexpr std::uint8_t  FLAG_MASK     = 0b0000'1111;
+constexpr std::uint64_t WORLD_SEED    = 0xCAFE'BABE'0001ull;
+
+// Compile-time invariants checked before the binary is even produced
+static_assert(sizeof(std::uint32_t) == 4, "uint32_t must be 4 bytes");
+static_assert(alignof(std::uint64_t) &gt;= 4, "64-bit alignment sanity check");
+
+void demo_types() {
+    auto hp       = MAX_HEALTH;              // deduced as int
+    decltype(hp)  shield{25};                // same type as hp, brace-init
+    const auto    total_eHP = static_cast&lt;double&gt;(hp + shield) * CRIT_MULT;
+
+    // int bad{3.14}; // COMPILE ERROR: narrowing double -&gt; int is rejected by {}
+    std::cout &lt;&lt; "HP=" &lt;&lt; hp &lt;&lt; " eHP=" &lt;&lt; total_eHP
+              &lt;&lt; " sizeof(int)=" &lt;&lt; sizeof(int)
+              &lt;&lt; " sizeof(size_t)=" &lt;&lt; sizeof(std::size_t) &lt;&lt; '\n';
+}</code></pre>
+    <details class="explain">
+      <summary>All C++ fundamental types at a glance</summary>
+      <p><strong>Boolean:</strong> <code>bool</code> (<code>true</code> / <code>false</code>). <strong>Characters:</strong> <code>char</code> (1 byte by definition), <code>signed char</code>, <code>unsigned char</code>, <code>wchar_t</code>, <code>char8_t</code> (C++20 UTF-8), <code>char16_t</code>, <code>char32_t</code>, and <code>std::byte</code> (<code>&lt;cstddef&gt;</code> for raw non-arithmetic bytes). <strong>Signed integers:</strong> <code>short</code> (≥16b), <code>int</code> (≥16b, 32b on LP64/LLP64), <code>long</code> (≥32b), <code>long long</code> (≥64b), plus exact-width <code>std::int8_t</code>..<code>std::int64_t</code>. <strong>Unsigned integers:</strong> <code>unsigned</code> variants, <code>std::uint8_t</code>..<code>std::uint64_t</code>, and <code>std::size_t</code> (array sizes/indices). <strong>Floating-point:</strong> <code>float</code>, <code>double</code>, <code>long double</code>. <strong>Void &amp; null:</strong> <code>void</code> and <code>std::nullptr_t</code>.</p>
+    </details>
+    <details class="explain">
+      <summary>const vs constexpr vs constinit</summary>
+      <p><code>const</code> means "I promise not to mutate this after initialization" — its value may still be computed at runtime (e.g. <code>const int n = read_input();</code>). <code>constexpr</code> means "this <em>can</em> (and for variables, <em>must</em>) be evaluated at compile time", enabling use in array bounds, template parameters, and <code>static_assert</code>. <code>constinit</code> (C++20) enforces compile-time initialization on a <em>mutable</em> static/thread-local variable, eliminating the Static Initialization Order Fiasco.</p>
+    </details>
+  </section>
+
+  <!-- Step 5 -->
+  <section class="step" id="step-5">
+    <div class="step-head">
+      <h2>Step 5 — Operators, Bitwise Status Flags &amp; Named Casts</h2>
+      <button class="bookmark-btn" data-step="step-5" data-title="Operators, Bitwise Status Flags & Named Casts" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++ shares C's full operator set (arithmetic, relational, logical short-circuiting <code>&amp;&amp;</code>/<code>||</code>, ternary <code>?:</code>, compound assignments, and bitwise operators) while replacing unsafe C-style casts <code>(int)x</code> with four explicit, searchable <strong>named casts</strong>. Here we pack RPG status effects into a single byte using bitwise operations:</p>
+    <pre><code class="language-cpp">#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+
+constexpr std::uint8_t FLAG_NONE     = 0b0000'0000;
+constexpr std::uint8_t FLAG_TORCH    = 0b0000'0001; // bit 0: carrying lit torch
+constexpr std::uint8_t FLAG_POISONED = 0b0000'0010; // bit 1: losing HP each turn
+constexpr std::uint8_t FLAG_BLESSED  = 0b0000'0100; // bit 2: +2 bonus damage
+
+void demo_flags_and_casts() {
+    std::uint8_t status = FLAG_NONE;
+    status |= FLAG_TORCH;                      // set bit
+    status |= FLAG_POISONED;                   // combine flags
+    bool has_torch = (status &amp; FLAG_TORCH) != 0; // test bit
+    status &amp;= static_cast&lt;std::uint8_t&gt;(~FLAG_POISONED); // clear bit
+    status ^= FLAG_BLESSED;                    // toggle bit
+
+    int raw_damage = 7;
+    double scaled  = static_cast&lt;double&gt;(raw_damage) * 1.5;
+    int final_dmg  = static_cast&lt;int&gt;(scaled); // explicit truncation
+
+    std::cout &lt;&lt; "torch=" &lt;&lt; has_torch &lt;&lt; " dmg=" &lt;&lt; final_dmg &lt;&lt; '\n';
+}</code></pre>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Cast</th>
+            <th>Purpose</th>
+            <th>Safety</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>static_cast&lt;T&gt;(x)</code></td><td>Well-defined conversions (numeric, enum↔int, upcast/checked downcast)</td><td>Checked at compile time</td></tr>
+          <tr><td><code>dynamic_cast&lt;T&gt;(x)</code></td><td>Safe polymorphic downcast across class hierarchies (RTTI)</td><td>Checked at runtime (returns <code>nullptr</code> or throws <code>std::bad_cast</code>)</td></tr>
+          <tr><td><code>const_cast&lt;T&gt;(x)</code></td><td>Add or remove <code>const</code>/<code>volatile</code> (mostly for legacy C APIs)</td><td>Modifying a genuinely <code>const</code> object is UB!</td></tr>
+          <tr><td><code>reinterpret_cast&lt;T&gt;(x)</code></td><td>Low-level bit/pointer reinterpretation (hardware/serialization)</td><td>Implementation-defined; prefer <code>std::bit_cast</code> (C++20)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="explain">
+      <summary>Prefix ++i vs postfix i++ &amp; signed/unsigned comparison traps</summary>
+      <p>For integers, compilers optimize <code>++i</code> and <code>i++</code> identically, but for complex iterators <code>i++</code> must construct and return a copy of the old iterator — so idiomatic C++ defaults to <code>++i</code>. Also watch out for mixing signed <code>int</code> and unsigned <code>std::size_t</code>: in <code>-1 &lt; vec.size()</code>, <code>-1</code> converts to a huge unsigned number (~18 quintillion), evaluating to <code>false</code>! Compile with <code>-Wsign-conversion</code> or use C++20 <code>std::cmp_less</code> from <code>&lt;utility&gt;</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 6 -->
+  <section class="step" id="step-6">
+    <div class="step-head">
+      <h2>Step 6 — Control Flow, Init-Statements &amp; Structured Bindings</h2>
+      <button class="bookmark-btn" data-step="step-6" data-title="Control Flow, Init-Statements & Structured Bindings" title="Bookmark this step">☆</button>
+    </div>
+    <p>Beyond classic <code>if</code>/<code>else</code>, <code>switch</code>, <code>while</code>, <code>do-while</code>, and <code>for</code>, modern C++ lets you tighten variable scope with <strong>init-statements</strong> (C++17 <code>if</code>/<code>switch</code>, C++20 range-<code>for</code>) and unpack multi-value returns with <strong>structured bindings</strong>:</p>
+    <pre><code class="language-cpp">#include &lt;array&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+std::pair&lt;std::string, std::string&gt; split_command(const std::string&amp; line) {
+    if (auto pos = line.find(' '); pos != std::string::npos) {
+        return {line.substr(0, pos), line.substr(pos + 1)};
+    }
+    return {line, ""};
+}
+
+void demo_control_flow() {
+    // Structured binding unpacks std::pair (also works on structs, tuples, arrays)
+    auto [verb, noun] = split_command("go north");
+
+    // C++17 if with init-statement: 'len' only exists inside this if/else
+    if (auto len = verb.size(); len == 0) {
+        std::cout &lt;&lt; "Empty command.\n";
+    } else {
+        std::cout &lt;&lt; "Verb (" &lt;&lt; len &lt;&lt; "): " &lt;&lt; verb &lt;&lt; ", Noun: " &lt;&lt; noun &lt;&lt; '\n';
+    }
+
+    // switch with intentional [[fallthrough]] attribute
+    switch (char c = verb.empty() ? '?' : verb[0]; c) {
+        case 'g':
+        case 'm':
+            std::cout &lt;&lt; "Movement intent.\n";
+            [[fallthrough]];
+        case 'l':
+            std::cout &lt;&lt; "World state queried.\n";
+            break;
+        default:
+            std::cout &lt;&lt; "Other command.\n";
+            break;
+    }
+
+    // Range-based for loop (with C++20 init-statement)
+    std::array&lt;const char*, 3&gt; exits{"north", "south", "east"};
+    for (int idx = 1; const char* dir : exits) {
+        std::cout &lt;&lt; idx++ &lt;&lt; ") " &lt;&lt; dir &lt;&lt; '\n';
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Why C++ avoids goto (unlike C cleanup patterns)</summary>
+      <p>C++ still has <code>goto</code> (mostly useful for breaking out of deeply nested loops), but you will almost never see C's <code>goto cleanup;</code> pattern in C++. Because C++ runs destructors automatically whenever execution leaves a scope (normal return, <code>break</code>, or thrown exception), RAII handles cleanup far more reliably than manual labels.</p>
+    </details>
+  </section>
+
+  <!-- Step 7 -->
+  <section class="step" id="step-7">
+    <div class="step-head">
+      <h2>Step 7 — Functions, Overloading, Default Args &amp; Inline</h2>
+      <button class="bookmark-btn" data-step="step-7" data-title="Functions, Overloading, Default Args & Inline" title="Bookmark this step">☆</button>
+    </div>
+    <p>Unlike C, C++ allows multiple functions to share the same name as long as their parameter lists differ (<strong>function overloading</strong>). You can also supply <strong>default arguments</strong>, mark return values <code>[[nodiscard]]</code> so callers cannot accidentally ignore results, and use trailing return types (<code>auto fn() -&gt; Ret</code>):</p>
+    <pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+// Overloaded functions: compiler picks the best match by argument types
+[[nodiscard]] int compute_damage(int base, int bonus = 0) {
+    return std::max(0, base + bonus);
+}
+
+[[nodiscard]] double compute_damage(double base, double multiplier) {
+    return std::max(0.0, base * multiplier);
+}
+
+// Trailing return type syntax (also useful with decltype and lambdas)
+auto clamp_health(int hp, int max_hp = 100) -&gt; int {
+    return std::clamp(hp, 0, max_hp);
+}
+
+// Inline function: allowed to be defined in multiple translation units (ODR)
+inline bool is_alive(int hp) noexcept {
+    return hp &gt; 0;
+}</code></pre>
+    <details class="explain">
+      <summary>Name mangling, overload resolution &amp; what inline actually means</summary>
+      <p>Because two functions can both be named <code>compute_damage</code>, the C++ compiler encodes each function's namespace and parameter types into its linker symbol (<strong>name mangling</strong>, e.g. <code>_Z14compute_damageii</code> vs <code>_Z14compute_damagedd</code>). You can inspect mangled symbols with <code>nm hello | c++filt</code>. Note that you <em>cannot</em> overload solely on return type. Finally, <code>inline</code> is no longer just an optimization hint — its primary legal meaning is an exemption to the <strong>One Definition Rule (ODR)</strong>, allowing the same function or variable definition to appear in headers included by multiple <code>.cpp</code> files.</p>
+    </details>
+  </section>
+
+  <!-- Step 8 -->
+  <section class="step" id="step-8">
+    <div class="step-head">
+      <h2>Step 8 — References, Raw Pointers, nullptr &amp; Const-Correctness</h2>
+      <button class="bookmark-btn" data-step="step-8" data-title="References, Raw Pointers, nullptr & Const-Correctness" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++ gives you two ways to refer to existing objects without copying them: <strong>references</strong> (<code>T&amp;</code>, non-null aliases that cannot be reseated) and <strong>pointers</strong> (<code>T*</code>, nullable addresses that can be reassigned). The golden rule of modern C++: <em>use <code>const T&amp;</code> to read, <code>T&amp;</code> to mutate, and <code>T*</code> only when "no object" (<code>nullptr</code>) is a valid state</em>:</p>
+    <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+using Gold = int; // modern C++ type alias (preferred over typedef)
+
+struct HeroStats {
+    std::string name;
+    int health{100};
+    Gold gold{0};
+};
+
+// Mutates caller's object directly — no copy, cannot be null
+void heal(HeroStats&amp; hero, int amount) {
+    hero.health += amount;
+}
+
+// Reads caller's object without copying and promises not to mutate it
+void print_status(const HeroStats&amp; hero) {
+    std::cout &lt;&lt; hero.name &lt;&lt; " [HP: " &lt;&lt; hero.health
+              &lt;&lt; ", Gold: " &lt;&lt; hero.gold &lt;&lt; "]\n";
+}
+
+// Pointer parameter: nullptr cleanly signals "no target selected"
+void reward_if_present(HeroStats* maybe_hero, Gold coins) {
+    if (maybe_hero != nullptr) {
+        maybe_hero-&gt;gold += coins; // -&gt; dereferences pointer and accesses member
+    }
+}
+
+void demo_refs_and_ptrs() {
+    HeroStats hero{"Aria", 80, 10};
+    heal(hero, 20);
+    reward_if_present(&amp;hero, 15);
+    reward_if_present(nullptr, 15); // safe no-op
+    print_status(hero);
+}</code></pre>
+    <details class="explain">
+      <summary>Reading const pointer declarations right-to-left</summary>
+      <p><code>const int* p</code> (same as <code>int const* p</code>): pointer to a <code>const int</code> — you can point <code>p</code> elsewhere, but cannot modify <code>*p</code>. <code>int* const p</code>: a <code>const</code> pointer to a mutable <code>int</code> — you can modify <code>*p</code>, but cannot reassign <code>p</code>. <code>const int* const p</code>: neither the pointer nor the pointed-to int may change. Always use <code>nullptr</code> (type <code>std::nullptr_t</code>) instead of C's <code>NULL</code> (which is just <code>0</code> and causes overload ambiguities with <code>int</code>).</p>
+    </details>
+  </section>
+
+  <!-- Step 9 -->
+  <section class="step" id="step-9">
+    <div class="step-head">
+      <h2>Step 9 — Namespaces, Scopes, Storage Duration &amp; ADL</h2>
+      <button class="bookmark-btn" data-step="step-9" data-title="Namespaces, Scopes, Storage Duration & ADL" title="Bookmark this step">☆</button>
+    </div>
+    <p>Namespaces prevent symbol collisions across libraries and organize your single-file RPG cleanly into logical modules. C++17 supports compact nested namespace syntax (<code>namespace rpg::io</code>), and an <strong>anonymous namespace</strong> restricts helpers to the current file (internal linkage):</p>
+    <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+namespace rpg::config {
+    inline constexpr int STARTING_HP = 100;
+    inline constexpr const char* GAME_TITLE = "Cavern of Echoes";
+}
+
+namespace {
+    // Internal linkage: invisible to other translation units (modern static)
+    int next_entity_id() {
+        static int counter = 0; // static storage duration: persists across calls
+        return ++counter;
+    }
+}
+
+namespace rpg {
+    struct Banner { std::string text; };
+
+    // Found automatically via Argument-Dependent Lookup (ADL) when printing Banner
+    std::ostream&amp; operator&lt;&lt;(std::ostream&amp; os, const Banner&amp; b) {
+        return os &lt;&lt; "=== " &lt;&lt; b.text &lt;&lt; " ===";
+    }
+}
+
+void demo_namespaces() {
+    namespace cfg = rpg::config; // namespace alias
+    rpg::Banner title{cfg::GAME_TITLE};
+    std::cout &lt;&lt; title &lt;&lt; " (id=" &lt;&lt; next_entity_id() &lt;&lt; ")\n";
+}</code></pre>
+    <details class="explain">
+      <summary>Why you should avoid "using namespace std;" and understand Storage Durations</summary>
+      <p>Writing <code>using namespace std;</code> dumps thousands of names (<code>distance</code>, <code>count</code>, <code>move</code>, <code>next</code>, <code>rank</code>, <code>data</code>) into global scope, causing silent bugs or ambiguities. Prefer explicit <code>std::</code> prefixes or targeted <code>using std::string;</code> inside a narrow function scope. C++ defines four <strong>storage durations</strong>: <em>automatic</em> (stack variables destroyed at <code>}</code>), <em>static</em> (globals and function-local <code>static</code>s live for the entire program), <em>thread</em> (<code>thread_local</code>, one instance per thread), and <em>dynamic</em> (heap objects owned via smart pointers).</p>
+    </details>
+  </section>
+
+  <!-- Step 10 -->
+  <section class="step" id="step-10">
+    <div class="step-head">
+      <h2>Step 10 — I/O Streams (&lt;iostream&gt;, &lt;sstream&gt;, &lt;iomanip&gt;) &amp; Testable Input</h2>
+      <button class="bookmark-btn" data-step="step-10" data-title="I/O Streams (<iostream>, <sstream>, <iomanip>) & Testable Input" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++ I/O is built on polymorphic stream classes: <code>std::cin</code>/<code>std::cout</code>/<code>std::cerr</code> share base classes <code>std::istream</code> and <code>std::ostream</code> with in-memory <code>std::istringstream</code> and <code>std::ostringstream</code>. Passing streams by reference makes interactive RPG prompts 100% unit-testable without touching the keyboard:</p>
+    <pre><code class="language-cpp">#include &lt;iomanip&gt;
+#include &lt;iostream&gt;
+#include &lt;sstream&gt;
+#include &lt;string&gt;
+
+std::string ask_name(std::istream&amp; in, std::ostream&amp; out) {
+    out &lt;&lt; "What is your name, adventurer? ";
+    std::string name;
+    if (!std::getline(in, name) || name.empty()) {
+        return "Stranger";
+    }
+    return name;
+}
+
+void print_hud(std::ostream&amp; out, const std::string&amp; name, int hp, int gold) {
+    out &lt;&lt; std::left &lt;&lt; std::setw(12) &lt;&lt; name
+        &lt;&lt; " | HP: " &lt;&lt; std::setw(3) &lt;&lt; std::right &lt;&lt; hp
+        &lt;&lt; " | Gold: " &lt;&lt; gold &lt;&lt; '\n';
+}
+
+void test_ask_name() {
+    std::istringstream fake_in("Aria\n");
+    std::ostringstream fake_out;
+    std::string name = ask_name(fake_in, fake_out);
+    if (name == "Aria") {
+        std::cout &lt;&lt; "[pass] ask_name\n";
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Stream states &amp; the classic operator&gt;&gt; + getline() trap</summary>
+      <p>Every stream tracks four state bits: <code>good()</code>, <code>eof()</code>, <code>fail()</code> (format error, e.g. typing <code>"abc"</code> into an <code>int</code>), and <code>bad()</code> (hardware/OS I/O error). Recover from a failed read with <code>in.clear(); in.ignore(std::numeric_limits&lt;std::streamsize&gt;::max(), '\n');</code>. Also never mix <code>in &gt;&gt; x</code> followed directly by <code>std::getline(in, s)</code> without skipping the leftover newline using <code>std::getline(in &gt;&gt; std::ws, s)</code> — or better yet, always read whole lines with <code>std::getline</code> and parse them.</p>
+    </details>
+  </section>
+
+  <!-- Step 11 -->
+  <section class="step" id="step-11">
+    <div class="step-head">
+      <h2>Step 11 — std::string, std::string_view, Raw Literals &amp; Formatting</h2>
+      <button class="bookmark-btn" data-step="step-11" data-title="std::string, std::string_view, Raw Literals & Formatting" title="Bookmark this step">☆</button>
+    </div>
+    <p><code>std::string</code> owns mutable heap/SSO character memory, while C++17's <code>std::string_view</code> is a non-owning <code>(pointer, length)</code> window that slices strings with <strong>zero allocations</strong>. Raw string literals <code>R"(...)"</code> let you write multi-line ASCII art without escaping backslashes or quotes:</p>
+    <pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;cctype&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+
+constexpr std::string_view BANNER = R"(
+  _____________________________
+ /   CAVERN OF ECHOES (C++)    \
+ \_____________________________/
+)";
+
+// Zero-copy trim using std::string_view
+std::string_view trim_view(std::string_view sv) {
+    while (!sv.empty() &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(sv.front()))) {
+        sv.remove_prefix(1);
+    }
+    while (!sv.empty() &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(sv.back()))) {
+        sv.remove_suffix(1);
+    }
+    return sv;
+}
+
+// Always cast char to unsigned char before passing to &lt;cctype&gt; functions (avoids UB)
+std::string to_lower(std::string_view sv) {
+    std::string out(sv);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+        return static_cast&lt;char&gt;(std::tolower(c));
+    });
+    return out;
+}</code></pre>
+    <details class="explain">
+      <summary>Small String Optimization (SSO), string_view lifetime &amp; C++20 std::format</summary>
+      <p>Short <code>std::string</code>s (typically ≤ 15–22 bytes depending on <code>libc++</code>/<code>libstdc++</code>) are stored directly inside the <code>std::string</code> object itself with zero heap allocation (<strong>SSO</strong>). For read-only parameters, accept <code>std::string_view</code> by value — it accepts string literals, <code>std::string</code>, and substrings without copying — but <strong>never return a <code>string_view</code> pointing to a local <code>std::string</code></strong> (that creates a dangling view!). In C++20/23, <code>&lt;format&gt;</code> adds Python-style type-safe formatting: <code>std::format("{} has {} HP", name, hp)</code> (and C++23 adds <code>std::println</code> in <code>&lt;print&gt;</code>).</p>
+    </details>
+  </section>
+
+  <!-- Step 12 -->
+  <section class="step" id="step-12">
+    <div class="step-head">
+      <h2>Step 12 — Structs, Classes, Encapsulation, Constructors &amp; this</h2>
+      <button class="bookmark-btn" data-step="step-12" data-title="Structs, Classes, Encapsulation, Constructors & this" title="Bookmark this step">☆</button>
+    </div>
+    <p>In C++, <code>struct</code> and <code>class</code> are nearly identical: the only language difference is default access (<code>public</code> for <code>struct</code>, <code>private</code> for <code>class</code>). By convention, use <code>struct</code> for plain data aggregates and <code>class</code> when you enforce <strong>invariants</strong> (like keeping player health clamped between <code>0</code> and <code>max_hp_</code>):</p>
+    <pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+class Player {
+public:
+    // Delegating constructor: forwards to the primary constructor
+    explicit Player(std::string name) : Player(std::move(name), 100, 0) {}
+
+    // Primary constructor with member initializer list (initialized in declaration order!)
+    Player(std::string name, int max_hp, int gold)
+        : name_(std::move(name)),
+          health_(max_hp),
+          max_hp_(max_hp),
+          gold_(gold) {
+        ++active_players_;
+    }
+
+    ~Player() { --active_players_; }
+
+    // const member functions promise not to modify observable state
+    [[nodiscard]] const std::string&amp; name() const noexcept { return name_; }
+    [[nodiscard]] int health() const noexcept { return health_; }
+    [[nodiscard]] int gold() const noexcept { return gold_; }
+    [[nodiscard]] bool is_alive() const noexcept { return health_ &gt; 0; }
+
+    // Returning *this enables fluent chaining: player.take_damage(10).heal(5);
+    Player&amp; take_damage(int amount) {
+        health_ = std::max(0, health_ - std::max(0, amount));
+        return *this;
+    }
+
+    Player&amp; heal(int amount) {
+        health_ = std::min(max_hp_, health_ + std::max(0, amount));
+        return *this;
+    }
+
+    void add_gold(int coins) { gold_ = std::max(0, gold_ + coins); }
+
+    // mutable allows updating a non-observable cache/counter inside a const method
+    int inspect_count() const noexcept { return ++inspections_; }
+
+    static int active_players() noexcept { return active_players_; }
+
+    // friend grants one non-member function access to private internals
+    friend std::ostream&amp; operator&lt;&lt;(std::ostream&amp; os, const Player&amp; p);
+
+private:
+    std::string name_;
+    int health_{100};              // default member initializer
+    int max_hp_{100};
+    int gold_{0};
+    mutable int inspections_{0};
+    inline static int active_players_{0}; // C++17 inline static member
+};</code></pre>
+    <details class="explain">
+      <summary>Why explicit, member initializer lists &amp; = default / = delete matter</summary>
+      <p>Marking single-argument constructors <code>explicit</code> stops C++ from silently converting <code>std::string</code> into a temporary <code>Player</code> when you accidentally pass a string to a function expecting <code>Player</code>. <strong>Member initializer lists</strong> construct members directly instead of default-constructing and then reassigning them — mandatory for <code>const</code> members and references. Finally, you can ask the compiler to generate special members with <code>= default</code> or forbid them with <code>= delete</code> (e.g. <code>Player(const Player&amp;) = delete;</code> to make a type non-copyable).</p>
+    </details>
+  </section>
+
+  <!-- Step 13 -->
+  <section class="step" id="step-13">
+    <div class="step-head">
+      <h2>Step 13 — Scoped Enums (enum class), using enum &amp; Unions</h2>
+      <button class="bookmark-btn" data-step="step-13" data-title="Scoped Enums (enum class), using enum & Unions" title="Bookmark this step">☆</button>
+    </div>
+    <p>Classic C-style <code>enum</code> leaks its enumerators into the surrounding scope and silently converts to <code>int</code>. Always prefer C++11 <strong>scoped enums</strong> (<code>enum class</code>) with an explicit compact underlying type like <code>std::uint8_t</code>, and use C++20's <code>using enum</code> inside <code>switch</code> blocks to keep code concise:</p>
+    <pre><code class="language-cpp">#include &lt;cstdint&gt;
+#include &lt;string_view&gt;
+
+enum class Direction : std::uint8_t { North, South, East, West };
+enum class Verb      : std::uint8_t { Look, Go, Take, Drop, Inventory, Map, Save, Load, Quit, Help };
+enum class GameState : std::uint8_t { Playing, Won, Lost, Quit };
+
+constexpr std::string_view to_string(Direction dir) noexcept {
+    using enum Direction; // C++20: brings Direction's enumerators into this switch scope
+    switch (dir) {
+        case North: return "north";
+        case South: return "south";
+        case East:  return "east";
+        case West:  return "west";
+    }
+    return "unknown";
+}
+
+// Raw C/C++ union: all fields share the exact same memory bytes (size = max member)
+union RawPayload {
+    int   gold_amount;
+    float trap_damage;
+}; // Warning: reading the inactive member is Undefined Behavior!</code></pre>
+    <details class="explain">
+      <summary>Why raw union is replaced by std::variant in modern C++</summary>
+      <p>A raw <code>union</code> does not remember which member is currently active, and cannot cleanly manage non-trivial types like <code>std::string</code> without manual placement <code>new</code> and explicit destructor calls. Unless you are writing a hardware register overlay or low-level memory allocator, Step 14's <code>std::variant</code> gives you a 100% type-safe tagged union with zero heap allocation.</p>
+    </details>
+  </section>
+
+  <!-- Step 14 -->
+  <section class="step" id="step-14">
+    <div class="step-head">
+      <h2>Step 14 — Vocabulary Types: std::optional, std::variant, std::any &amp; std::tuple</h2>
+      <button class="bookmark-btn" data-step="step-14" data-title="Vocabulary Types: std::optional, std::variant, std::any & std::tuple" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++17 introduced algebraic vocabulary types that eliminate sentinel magic numbers (<code>-1</code>, <code>nullptr</code>) and unsafe casts. Use <code>std::optional&lt;T&gt;</code> for values that may be absent, <code>std::variant&lt;A, B, C&gt;</code> for closed sum types (room encounters!), <code>std::any</code> for open type-erased storage, and <code>std::tuple</code> for heterogeneous groupings:</p>
+    <pre><code class="language-cpp">#include &lt;any&gt;
+#include &lt;iostream&gt;
+#include &lt;optional&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+#include &lt;tuple&gt;
+#include &lt;variant&gt;
+
+// 1. std::optional: a direction or std::nullopt when parsing fails
+std::optional&lt;Direction&gt; parse_direction(std::string_view text) {
+    if (text == "north" || text == "n") return Direction::North;
+    if (text == "south" || text == "s") return Direction::South;
+    if (text == "east"  || text == "e") return Direction::East;
+    if (text == "west"  || text == "w") return Direction::West;
+    return std::nullopt;
+}
+
+// 2. std::variant: a room encounter is EITHER nothing, gold, an item, or a trap
+struct GoldPile  { int coins; };
+struct LootItem  { std::string name; };
+struct SpikeTrap { int damage; };
+using Encounter = std::variant&lt;std::monostate, GoldPile, LootItem, SpikeTrap&gt;;
+
+// Idiomatic C++17 "overloaded" helper for inline pattern matching with std::visit
+template &lt;class... Ts&gt; struct Overloaded : Ts... { using Ts::operator()...; };
+template &lt;class... Ts&gt; Overloaded(Ts...) -&gt; Overloaded&lt;Ts...&gt;; // CTAD deduction guide
+
+std::string resolve_encounter(const Encounter&amp; enc) {
+    return std::visit(Overloaded{
+        [](std::monostate)       -&gt; std::string { return "The room is quiet."; },
+        [](const GoldPile&amp; g)    -&gt; std::string { return "Found " + std::to_string(g.coins) + " gold!"; },
+        [](const LootItem&amp; item) -&gt; std::string { return "Spotted a " + item.name + "."; },
+        [](const SpikeTrap&amp; t)   -&gt; std::string { return "A trap deals " + std::to_string(t.damage) + " damage!"; },
+    }, enc);
+}
+
+// 3. std::tuple + std::any
+std::tuple&lt;int, int, std::string&gt; spawn_point() { return {0, 0, "cave_mouth"}; }
+
+void demo_any() {
+    std::any metadata = std::string("hardcore-mode");
+    if (auto* mode = std::any_cast&lt;std::string&gt;(&amp;metadata)) {
+        std::cout &lt;&lt; "Mode: " &lt;&lt; *mode &lt;&lt; '\n';
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Why std::visit enforces exhaustive pattern matching at compile time</summary>
+      <p>If you later add a <code>BossMonster</code> type to <code>Encounter</code> and forget to handle it inside <code>Overloaded{...}</code>, the compiler immediately refuses to compile! Unlike virtual inheritance, <code>std::variant</code> stores the active alternative inline on the stack (no heap allocation, no vtable indirection) and works cleanly with value semantics.</p>
+    </details>
+  </section>
+
+  <!-- Step 15 -->
+  <section class="step" id="step-15">
+    <div class="step-head">
+      <h2>Step 15 — Operator Overloading, C++20 Spaceship (&lt;=&gt;) &amp; User-Defined Literals</h2>
+      <button class="bookmark-btn" data-step="step-15" data-title="Operator Overloading, C++20 Spaceship (<=>) & User-Defined Literals" title="Bookmark this step">☆</button>
+    </div>
+    <p>From Step 15 onward, compile with <code>-std=c++20</code> so we can unlock C++20's full power! C++ lets user-defined types behave like first-class built-ins via <strong>operator overloading</strong>. With C++20's three-way comparison operator (<code>&lt;=&gt;</code>, the "spaceship" operator), a single defaulted line synthesizes all six comparisons (<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>), and <strong>user-defined literals</strong> make game units self-documenting:</p>
+    <pre><code class="language-cpp">#include &lt;compare&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+// User-defined literals (leading underscore required for user suffixes)
+struct HitPoints { int value; };
+struct GoldCoins { int value; };
+
+constexpr HitPoints operator""_hp(unsigned long long v) noexcept {
+    return HitPoints{static_cast&lt;int&gt;(v)};
+}
+constexpr GoldCoins operator""_gold(unsigned long long v) noexcept {
+    return GoldCoins{static_cast&lt;int&gt;(v)};
+}
+
+struct Item {
+    std::string name;
+    int weight{1};
+    int value{0};
+
+    // C++20 defaulted spaceship: generates ==, !=, &lt;, &lt;=, &gt;, &gt;= lexicographically!
+    auto operator&lt;=&gt;(const Item&amp;) const = default;
+
+    // Compound assignment &amp; binary +
+    Item&amp; operator+=(GoldCoins bonus) {
+        value += bonus.value;
+        return *this;
+    }
+
+    // Explicit contextual bool conversion: if (item) { ... }
+    explicit operator bool() const noexcept { return !name.empty(); }
+
+    // Hidden friend operator&lt;&lt; (found via ADL, cleanest C++ idiom)
+    friend std::ostream&amp; operator&lt;&lt;(std::ostream&amp; os, const Item&amp; it) {
+        return os &lt;&lt; it.name &lt;&lt; " (" &lt;&lt; it.weight &lt;&lt; "kg, " &lt;&lt; it.value &lt;&lt; "g)";
+    }
+};
+
+void demo_operators() {
+    Item torch{"torch", 1, 5};
+    Item gem{"ruby", 1, 50};
+    torch += 10_gold;
+    bool cheaper = (torch &lt; gem); // synthesized from &lt;=&gt;
+    std::cout &lt;&lt; torch &lt;&lt; " &lt; " &lt;&lt; gem &lt;&lt; " ? " &lt;&lt; std::boolalpha &lt;&lt; cheaper &lt;&lt; '\n';
+}</code></pre>
+    <pre><code>clang++ -std=c++20 -Wall -Wextra -Wpedantic -g -O0 main.cpp -o adventure</code></pre>
+    <details class="explain">
+      <summary>Ordering categories: strong_ordering, weak_ordering &amp; partial_ordering</summary>
+      <p><code>&lt;=&gt;</code> returns one of three standard categories from <code>&lt;compare&gt;</code>: <code>std::strong_ordering</code> (integers, strings — equal means indistinguishable), <code>std::weak_ordering</code> (case-insensitive strings — equivalent but not identical), or <code>std::partial_ordering</code> (floating-point — because <code>NaN</code> is unordered with everything). Always mark conversion operators like <code>operator bool()</code> as <code>explicit</code> so an <code>Item</code> can be tested in <code>if (item)</code> without accidentally participating in arithmetic like <code>item + 5</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 16 -->
+  <section class="step" id="step-16">
+    <div class="step-head">
+      <h2>Step 16 — RAII, Value Categories, Move Semantics &amp; Rule of 0 / 3 / 5</h2>
+      <button class="bookmark-btn" data-step="step-16" data-title="RAII, Value Categories, Move Semantics & Rule of 0 / 3 / 5" title="Bookmark this step">☆</button>
+    </div>
+    <p><strong>RAII (Resource Acquisition Is Initialization)</strong> is the single most important idiom in C++: tie every resource (heap memory, open files, mutex locks, sockets) to an object's lifetime so its constructor acquires the resource and its destructor <code>~T()</code> deterministically releases it when leaving scope. <strong>Move semantics</strong> (<code>T&amp;&amp;</code>, <code>std::move</code>) let objects transfer ownership of resources in O(1) instead of expensive deep copies:</p>
+    <pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+// Rule of Five example: a manual owning buffer (to see what std::vector does under the hood)
+class RawLedger {
+public:
+    explicit RawLedger(std::size_t n) : size_(n), data_(n ? new int[n]{} : nullptr) {}
+
+    // 1. Destructor
+    ~RawLedger() { delete[] data_; }
+
+    // 2. Copy constructor (deep copy)
+    RawLedger(const RawLedger&amp; other) : size_(other.size_), data_(size_ ? new int[size_] : nullptr) {
+        std::copy_n(other.data_, size_, data_);
+    }
+
+    // 3. Copy assignment (copy-and-swap idiom: strong exception safety!)
+    RawLedger&amp; operator=(const RawLedger&amp; other) {
+        if (this != &amp;other) {
+            RawLedger copy(other);
+            swap(copy);
+        }
+        return *this;
+    }
+
+    // 4. Move constructor (O(1) pointer steal — always mark noexcept!)
+    RawLedger(RawLedger&amp;&amp; other) noexcept
+        : size_(std::exchange(other.size_, 0)),
+          data_(std::exchange(other.data_, nullptr)) {}
+
+    // 5. Move assignment
+    RawLedger&amp; operator=(RawLedger&amp;&amp; other) noexcept {
+        if (this != &amp;other) {
+            delete[] data_;
+            size_ = std::exchange(other.size_, 0);
+            data_ = std::exchange(other.data_, nullptr);
+        }
+        return *this;
+    }
+
+    void swap(RawLedger&amp; other) noexcept {
+        std::swap(size_, other.size_);
+        std::swap(data_, other.data_);
+    }
+
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+
+private:
+    std::size_t size_{0};
+    int* data_{nullptr};
+};</code></pre>
+    <details class="explain">
+      <summary>Rule of Zero vs Rule of Five &amp; Value Categories (lvalue / prvalue / xvalue)</summary>
+      <p><strong>Rule of Zero:</strong> In everyday application code (like <code>Player</code> or <code>World</code>), don't write <em>any</em> of the 5 special member functions — compose standard RAII members (<code>std::string</code>, <code>std::vector</code>, <code>std::unique_ptr</code>) and let the compiler generate optimal copy/move/destroy automatically! Write the <strong>Rule of Five</strong> only inside low-level resource-owning wrapper classes. <strong>Value categories:</strong> an <em>lvalue</em> has a persistent identity/address (<code>hero</code>); a <em>prvalue</em> is a pure temporary (<code>42</code>, <code>Player{"Aria"}</code>); an <em>xvalue</em> ("expiring value") is an object marked movable via <code>std::move(hero)</code>. Note that <code>std::move(x)</code> does not move any bytes — it is just a compile-time cast to <code>T&amp;&amp;</code> that enables the move constructor to run. Also, C++17 guarantees <strong>copy elision</strong> for returned prvalues (zero copy and zero move).</p>
+    </details>
+  </section>
+
+  <!-- Step 17 -->
+  <section class="step" id="step-17">
+    <div class="step-head">
+      <h2>Step 17 — Smart Pointers: std::unique_ptr, std::shared_ptr &amp; std::weak_ptr</h2>
+      <button class="bookmark-btn" data-step="step-17" data-title="Smart Pointers: std::unique_ptr, std::shared_ptr & std::weak_ptr" title="Bookmark this step">☆</button>
+    </div>
+    <p>Modern C++ eliminates raw <code>new</code> and <code>delete</code> with <code>&lt;memory&gt;</code> smart pointers that express ownership directly in the type system:</p>
+    <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+
+struct Artifact {
+    std::string title;
+    explicit Artifact(std::string t) : title(std::move(t)) {}
+    ~Artifact() { /* automatically runs when owner dies */ }
+};
+
+struct RoomNode {
+    std::string name;
+    std::shared_ptr&lt;RoomNode&gt; next;     // owning strong link
+    std::weak_ptr&lt;RoomNode&gt;   back;     // non-owning weak link breaks cycles!
+};
+
+void demo_smart_pointers() {
+    // 1. std::unique_ptr: exclusive ownership, zero overhead vs raw pointer
+    auto sword = std::make_unique&lt;Artifact&gt;("Moonblade");
+    // auto copy = sword;            // COMPILE ERROR: unique_ptr cannot be copied
+    auto transferred = std::move(sword); // ownership transferred; sword is now nullptr
+
+    // 2. std::shared_ptr + std::weak_ptr: shared ownership without memory leaks
+    auto mouth  = std::make_shared&lt;RoomNode&gt;(RoomNode{"Cave Mouth", {}, {}});
+    auto tunnel = std::make_shared&lt;RoomNode&gt;(RoomNode{"Tunnel", {}, {}});
+    mouth-&gt;next  = tunnel;
+    tunnel-&gt;back = mouth; // weak_ptr does NOT increment strong refcount -&gt; no leak!
+
+    if (auto prev = tunnel-&gt;back.lock()) { // safely promotes weak_ptr to shared_ptr
+        std::cout &lt;&lt; transferred-&gt;title &lt;&lt; " carried past " &lt;&lt; prev-&gt;name &lt;&lt; '\n';
+    }
+}</code></pre>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Pointer Type</th>
+            <th>Ownership Semantics</th>
+            <th>Overhead</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>std::unique_ptr&lt;T&gt;</code></td><td>Exclusive single owner (default choice for heap objects)</td><td>Zero (same size as raw <code>T*</code>)</td></tr>
+          <tr><td><code>std::shared_ptr&lt;T&gt;</code></td><td>Shared ownership via atomic reference count</td><td>2 pointers + heap control block (single alloc with <code>make_shared</code>)</td></tr>
+          <tr><td><code>std::weak_ptr&lt;T&gt;</code></td><td>Non-owning observer of a <code>shared_ptr</code>; prevents cycles</td><td>Must call <code>.lock()</code> to access</td></tr>
+          <tr><td>Raw <code>T*</code> / <code>T&amp;</code></td><td>Non-owning borrow (never <code>delete</code> it!)</td><td>Zero</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="explain">
+      <summary>Why std::make_unique and std::make_shared beat raw new</summary>
+      <p><code>std::make_unique&lt;T&gt;(args...)</code> avoids repeating type names and guarantees exception safety if another argument throws during a function call. <code>std::make_shared&lt;T&gt;(args...)</code> allocates the object and its reference-count control block together in <em>one</em> contiguous heap allocation instead of two, improving cache locality. You can also pass a custom deleter to <code>std::unique_ptr&lt;FILE, decltype(&amp;fclose)&gt;</code> to wrap C resources cleanly in RAII.</p>
+    </details>
+  </section>
+
+  <!-- Step 18 -->
+  <section class="step" id="step-18">
+    <div class="step-head">
+      <h2>Step 18 — Inheritance, Virtual Dispatch, override/final, Vtables &amp; RTTI</h2>
+      <button class="bookmark-btn" data-step="step-18" data-title="Inheritance, Virtual Dispatch, override/final, Vtables & RTTI" title="Bookmark this step">☆</button>
+    </div>
+    <p>Runtime polymorphism lets our world hold different room types behind one abstract <code>Room</code> interface. Every base class with virtual methods <strong>must</strong> declare a <code>virtual ~Room() = default;</code> destructor so deleting a derived room through a <code>std::unique_ptr&lt;Room&gt;</code> runs the derived destructor properly:</p>
+    <pre><code class="language-cpp">#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;typeinfo&gt;
+
+class Room {
+public:
+    Room(std::string id, std::string desc)
+        : id_(std::move(id)), desc_(std::move(desc)) {}
+
+    virtual ~Room() = default; // CRITICAL: prevents Undefined Behavior on base delete!
+
+    [[nodiscard]] const std::string&amp; id() const noexcept { return id_; }
+    [[nodiscard]] const std::string&amp; describe() const noexcept { return desc_; }
+
+    // Pure virtual (= 0): makes Room an abstract base class
+    virtual std::string on_enter(Player&amp; player) = 0;
+
+protected:
+    std::string id_;
+    std::string desc_;
+};
+
+class CaveMouth final : public Room { // final prevents further subclassing &amp; aids devirtualization
+public:
+    CaveMouth()
+        : Room("cave_mouth", "You stand at the mouth of a dark cave. A path leads north.") {}
+
+    std::string on_enter(Player&amp;) override {
+        return "Cool cave air rushes past your torch.";
+    }
+};
+
+class TreasureTunnel : public Room {
+public:
+    TreasureTunnel()
+        : Room("tunnel", "A cramped tunnel of dripping stone runs north and south.") {}
+
+    std::string on_enter(Player&amp; player) override {
+        if (!looted_) {
+            looted_ = true;
+            player.add_gold(10);
+            return "You scoop up 10 gold coins from the tunnel floor.";
+        }
+        return "Only wet footprints remain in the mud.";
+    }
+
+private:
+    bool looted_{false};
+};
+
+// Safe runtime type inspection (RTTI) via dynamic_cast
+void inspect_room_rtti(const Room&amp; room) {
+    if (const auto* tunnel = dynamic_cast&lt;const TreasureTunnel*&gt;(&amp;room)) {
+        (void)tunnel; // confirmed to be a TreasureTunnel at runtime
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Vtables, Object Slicing, Multiple Inheritance &amp; Inspecting vptr in LLDB</summary>
+      <p><strong>How virtual dispatch works:</strong> Any class with a <code>virtual</code> function carries a hidden 8-byte pointer (<code>vptr</code>) pointing to its class's static table of function pointers (<code>vtable</code>). Inside LLDB, run <code>p *(Room*)room_ptr</code> or <code>memory read -fx -c 4 room_ptr</code> to see the live <code>vptr</code>! <strong>Object slicing:</strong> Never pass polymorphic objects by value (<code>void enter(Room r)</code>) — that slices off derived fields and resets the vtable to <code>Room</code>; always pass <code>Room&amp;</code> or <code>std::unique_ptr&lt;Room&gt;</code>. <strong>Multiple &amp; virtual inheritance:</strong> C++ allows inheriting from multiple bases (e.g. <code>class Chest : public Room, public Lockable</code>). When two bases share a common ancestor (the diamond problem), use <code>virtual public Base</code> so only one shared subobject exists.</p>
+    </details>
+  </section>
+
+  <!-- Step 19 -->
+  <section class="step" id="step-19">
+    <div class="step-head">
+      <h2>Step 19 — Sequence Containers, std::span &amp; Iterator Categories</h2>
+      <button class="bookmark-btn" data-step="step-19" data-title="Sequence Containers, std::span & Iterator Categories" title="Bookmark this step">☆</button>
+    </div>
+    <p>The STL separates <strong>data storage</strong> (containers) from <strong>traversal</strong> (iterators). Default to <code>std::vector</code> (contiguous heap array, cache-friendly) or <code>std::array</code> (fixed-size stack array), and use C++20's <code>std::span&lt;const T&gt;</code> in function parameters so one function accepts a <code>vector</code>, <code>array</code>, or C-array without copying:</p>
+    <pre><code class="language-cpp">#include &lt;array&gt;
+#include &lt;deque&gt;
+#include &lt;iostream&gt;
+#include &lt;list&gt;
+#include &lt;span&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+// C++20 std::span: non-owning view over ANY contiguous sequence of Items
+int total_weight(std::span&lt;const Item&gt; items) {
+    int sum = 0;
+    for (const auto&amp; it : items) sum += it.weight;
+    return sum;
+}
+
+void demo_sequences() {
+    // 1. std::vector: contiguous dynamic array — reserve() avoids reallocations
+    std::vector&lt;Item&gt; inventory;
+    inventory.reserve(8);
+    inventory.emplace_back("torch", 1, 5);   // constructs Item in-place
+    inventory.emplace_back("compass", 1, 20);
+
+    // 2. std::array: fixed-size stack array with .size() and bounds-checked .at()
+    std::array&lt;Item, 2&gt; starter_pack{ Item{"rope", 2, 3}, Item{"flint", 1, 2} };
+
+    // Both pass seamlessly to std::span without copying!
+    std::cout &lt;&lt; "Pack weight: " &lt;&lt; total_weight(inventory)
+              &lt;&lt; ", Starter: " &lt;&lt; total_weight(starter_pack) &lt;&lt; '\n';
+
+    // 3. std::deque: O(1) push/pop at BOTH front and back (rolling combat log)
+    std::deque&lt;std::string&gt; log;
+    log.push_back("Entered cave");
+    log.push_front("[Session Start]");
+
+    // 4. std::list: doubly-linked list (O(1) middle splice, stable iterators, poor cache locality)
+    std::list&lt;std::string&gt; buffs{"Night Vision", "Warmth"};
+    for (auto it = buffs.crbegin(); it != buffs.crend(); ++it) {
+        std::cout &lt;&lt; "Buff: " &lt;&lt; *it &lt;&lt; '\n'; // reverse const iterator
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Iterator Categories &amp; Iterator Invalidation</summary>
+      <p>STL iterators form a capability hierarchy: <strong>Input/Output</strong> (single-pass streams) → <strong>Forward</strong> (<code>std::forward_list</code>, <code>unordered_map</code>) → <strong>Bidirectional</strong> (<code>std::list</code>, <code>std::map</code>, <code>std::set</code>) → <strong>Random-Access</strong> (<code>std::deque</code>, O(1) <code>it + n</code>) → <strong>Contiguous</strong> (<code>std::vector</code>, <code>std::array</code>, <code>std::string</code>, <code>std::span</code> — raw memory adjacency). Watch out for <strong>iterator invalidation</strong>: calling <code>vec.push_back()</code> when <code>size() == capacity()</code> reallocates the buffer, immediately invalidating every existing iterator, pointer, and reference into that <code>vector</code>!</p>
+    </details>
+  </section>
+
+  <!-- Step 20 -->
+  <section class="step" id="step-20">
+    <div class="step-head">
+      <h2>Step 20 — Associative Containers, Hash Maps, Sets, Bitsets &amp; Adapters</h2>
+      <button class="bookmark-btn" data-step="step-20" data-title="Associative Containers, Hash Maps, Sets, Bitsets & Adapters" title="Bookmark this step">☆</button>
+    </div>
+    <p>Our world graph maps room IDs to rooms (<code>std::unordered_map</code>), tracks exits per direction (<code>std::map</code>), remembers explored areas (<code>std::unordered_set</code>), packs quest flags (<code>std::bitset</code>), and queues events or undo steps using container adapters (<code>std::stack</code>, <code>std::queue</code>, <code>std::priority_queue</code>):</p>
+    <pre><code class="language-cpp">#include &lt;bitset&gt;
+#include &lt;map&gt;
+#include &lt;memory&gt;
+#include &lt;queue&gt;
+#include &lt;stack&gt;
+#include &lt;string&gt;
+#include &lt;unordered_map&gt;
+#include &lt;unordered_set&gt;
+
+struct WorldGraph {
+    // O(1) average lookup by room ID; owns each polymorphic Room via unique_ptr
+    std::unordered_map&lt;std::string, std::unique_ptr&lt;Room&gt;&gt; rooms;
+
+    // Ordered RB-tree: exits always print in deterministic Direction order
+    std::unordered_map&lt;std::string, std::map&lt;Direction, std::string&gt;&gt; exits;
+
+    // O(1) visited tracking (C++20 .contains() replaces .find() != .end())
+    std::unordered_set&lt;std::string&gt; visited;
+
+    // Fixed-size compile-time bitset for 16 quest milestones (just 2-8 bytes)
+    std::bitset&lt;16&gt; quest_flags;
+
+    // Adapters: movement undo stack &amp; priority queue of timed events
+    std::stack&lt;std::string&gt; move_history;
+    std::priority_queue&lt;int&gt; threat_levels;
+
+    bool has_visited(const std::string&amp; id) const { return visited.contains(id); }
+};</code></pre>
+    <details class="explain">
+      <summary>std::map vs std::unordered_map &amp; try_emplace vs operator[]</summary>
+      <p><code>std::map</code> / <code>std::set</code> are balanced red-black trees with guaranteed O(log N) operations and sorted iteration. <code>std::unordered_map</code> / <code>std::unordered_set</code> are hash tables with O(1) average lookup (require <code>std::hash&lt;K&gt;</code> + <code>operator==</code>). Prefer <code>.try_emplace(key, args...)</code> or <code>.at(key)</code> / <code>.find(key)</code> over <code>map[key]</code> when looking up keys, because <code>map[key]</code> silently default-inserts a missing entry (and won't even compile on a <code>const</code> map or non-default-constructible value!).</p>
+    </details>
+  </section>
+
+  <!-- Step 21 -->
+  <section class="step" id="step-21">
+    <div class="step-head">
+      <h2>Step 21 — Lambdas, Functors, std::function &amp; Command Dispatch Tables</h2>
+      <button class="bookmark-btn" data-step="step-21" data-title="Lambdas, Functors, std::function & Command Dispatch Tables" title="Bookmark this step">☆</button>
+    </div>
+    <p>A C++ lambda expression is compiler-generated syntactic sugar for an anonymous class (a <strong>functor</strong>) with an overloaded <code>operator()</code>. Combining lambdas with <code>std::function</code> lets us replace giant <code>if/else</code> command chains with a clean, extensible dispatch table:</p>
+    <pre><code class="language-cpp">#include &lt;functional&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+#include &lt;unordered_map&gt;
+#include &lt;vector&gt;
+
+void demo_lambdas_and_dispatch(Player&amp; player) {
+    int bonus = 5;
+
+    // 1. Value capture [bonus], reference capture [&amp;player], mutable allows mutating value copies
+    auto heal_burst = [&amp;player, bonus](int extra) mutable noexcept -&gt; int {
+        bonus += extra;
+        player.heal(bonus);
+        return player.health();
+    };
+
+    // 2. C++14 init-capture: move a unique_ptr directly into a lambda!
+    auto relic = std::make_unique&lt;std::string&gt;("Sunstone");
+    auto reveal_relic = [r = std::move(relic)]() {
+        return "Holding " + *r;
+    };
+
+    // 3. Generic (C++14) &amp; template (C++20) lambdas
+    auto describe_any = [](const auto&amp; x) { std::cout &lt;&lt; x &lt;&lt; '\n'; };
+    auto count_items  = []&lt;typename T&gt;(const std::vector&lt;T&gt;&amp; v) { return v.size(); };
+
+    // 4. Command dispatch table using std::function (type-erased callable)
+    using Handler = std::function&lt;std::string(std::string_view)&gt;;
+    std::unordered_map&lt;std::string, Handler&gt; commands;
+    commands["status"] = [&amp;player](std::string_view) {
+        return player.name() + " HP=" + std::to_string(player.health());
+    };
+    commands["shout"] = [](std::string_view arg) {
+        return "Echo: " + std::string(arg) + "!";
+    };
+
+    (void)heal_burst; (void)reveal_relic; (void)describe_any; (void)count_items;
+}</code></pre>
+    <details class="explain">
+      <summary>Lambda capture rules, lifetime traps &amp; std::function cost</summary>
+      <p><strong>Capture modes:</strong> <code>[]</code> captures nothing (can even decay to a plain C function pointer!); <code>[x]</code> copies <code>x</code>; <code>[&amp;x]</code> captures by reference; <code>[=]</code> copies all used variables; <code>[&amp;]</code> references all used variables; <code>[this]</code> captures the object pointer (<code>[*this]</code> copies the object in C++17). <strong>Watch out:</strong> never store or return a lambda that captures a local variable by reference (<code>[&amp;]</code>) after that scope ends — that creates a dangling reference! Prefer <code>auto</code> or template parameters over <code>std::function</code> on hot paths, since <code>std::function</code> performs type erasure and may heap-allocate for large captures.</p>
+    </details>
+  </section>
+
+  <!-- Step 22 -->
+  <section class="step" id="step-22">
+    <div class="step-head">
+      <h2>Step 22 — &lt;algorithm&gt;, &lt;numeric&gt; &amp; C++20 &lt;ranges&gt; Pipelines</h2>
+      <button class="bookmark-btn" data-step="step-22" data-title="<algorithm>, <numeric> & C++20 <ranges> Pipelines" title="Bookmark this step">☆</button>
+    </div>
+    <p>Sean Parent's famous C++ rule: <em>"No raw loops."</em> Instead of hand-writing index loops, express intent directly with <code>&lt;algorithm&gt;</code>, <code>&lt;numeric&gt;</code>, C++20 <code>std::erase_if</code>, and lazy, composable <strong>C++20 Ranges pipelines</strong> (zero intermediate vectors allocated!):</p>
+    <pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;numeric&gt;
+#include &lt;ranges&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+void demo_algorithms_and_ranges(std::vector&lt;Item&gt;&amp; items) {
+    // 1. C++20 ranges::sort with a member projection (&amp;Item::value) — no verbose comparator lambda!
+    std::ranges::sort(items, std::greater{}, &amp;Item::value);
+
+    // 2. std::accumulate from &lt;numeric&gt;: total value of all carried items
+    int total_gold_value = std::accumulate(
+        items.begin(), items.end(), 0,
+        [](int acc, const Item&amp; it) { return acc + it.value; }
+    );
+
+    // 3. Lazy C++20 ranges view pipeline: filter valuable items -&gt; project names -&gt; take top 3
+    auto valuable_names = items
+        | std::views::filter([](const Item&amp; it) { return it.value &gt;= 10; })
+        | std::views::transform(&amp;Item::name)
+        | std::views::take(3);
+
+    for (const std::string&amp; name : valuable_names) {
+        std::cout &lt;&lt; "Valuable: " &lt;&lt; name &lt;&lt; '\n';
+    }
+
+    // 4. C++20 uniform container erasure (replaces the old erase-remove idiom!)
+    std::erase_if(items, [](const Item&amp; it) { return it.weight &lt;= 0; });
+
+    // 5. Predicates: any_of / all_of / none_of / find_if
+    bool has_torch = std::ranges::any_of(items, [](const Item&amp; it) { return it.name == "torch"; });
+    std::cout &lt;&lt; "Value=" &lt;&lt; total_gold_value &lt;&lt; " torch=" &lt;&lt; has_torch &lt;&lt; '\n';
+}</code></pre>
+    <details class="explain">
+      <summary>Why C++20 Views are lazy &amp; what the old erase-remove idiom was</summary>
+      <p>A <code>std::ranges::view</code> (<code>views::filter</code>, <code>views::transform</code>, <code>views::reverse</code>, <code>views::take</code>, <code>views::drop</code>, <code>views::iota</code>) does <strong>zero work when constructed</strong> and allocates zero heap memory. Elements flow one-by-one through the pipeline only when the <code>for</code> loop advances the iterator! Before C++20, removing elements from a <code>vector</code> required two calls: <code>vec.erase(std::remove_if(vec.begin(), vec.end(), pred), vec.end());</code>. C++20 replaced that boilerplate with a single call: <code>std::erase_if(vec, pred);</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 23 -->
+  <section class="step" id="step-23">
+    <div class="step-head">
+      <h2>Step 23 — Function &amp; Class Templates, Specialization &amp; Non-Type Parameters</h2>
+      <button class="bookmark-btn" data-step="step-23" data-title="Function & Class Templates, Specialization & Non-Type Parameters" title="Bookmark this step">☆</button>
+    </div>
+    <p>Templates are C++'s engine for <strong>zero-overhead generic programming</strong>: the compiler stamps out specialized machine code for every concrete type you use, with no boxing and no runtime virtual calls. Templates accept both <em>type parameters</em> (<code>typename T</code>) and <em>non-type template parameters</em> (NTTPs like <code>std::size_t Capacity</code>):</p>
+    <pre><code class="language-cpp">#include &lt;array&gt;
+#include &lt;cstddef&gt;
+#include &lt;optional&gt;
+#include &lt;string&gt;
+#include &lt;unordered_map&gt;
+
+// 1. Class template with a Non-Type Template Parameter (compile-time fixed capacity)
+template &lt;typename T, std::size_t Capacity&gt;
+class Belt {
+public:
+    bool add(T item) {
+        if (count_ &gt;= Capacity) return false;
+        slots_[count_++] = std::move(item);
+        return true;
+    }
+    [[nodiscard]] std::size_t size() const noexcept { return count_; }
+    [[nodiscard]] static constexpr std::size_t capacity() noexcept { return Capacity; }
+
+private:
+    std::array&lt;T, Capacity&gt; slots_{};
+    std::size_t count_{0};
+};
+
+// 2. Generic lookup registry template
+template &lt;typename Key, typename Value&gt;
+class Registry {
+public:
+    void put(Key k, Value v) { entries_.insert_or_assign(std::move(k), std::move(v)); }
+    [[nodiscard]] const Value* find(const Key&amp; k) const {
+        auto it = entries_.find(k);
+        return it == entries_.end() ? nullptr : &amp;it-&gt;second;
+    }
+private:
+    std::unordered_map&lt;Key, Value&gt; entries_;
+};
+
+// 3. Explicit template specialization: customize formatting for bool
+template &lt;typename T&gt;
+std::string tag_of(const T&amp;) { return "generic"; }
+
+template &lt;&gt;
+std::string tag_of&lt;bool&gt;(const bool&amp; b) { return b ? "yes" : "no"; }</code></pre>
+    <details class="explain">
+      <summary>Template Instantiation, CTAD &amp; Partial Specialization</summary>
+      <p>Templates are blueprints, not executable code — the compiler only generates assembly when you instantiate <code>Belt&lt;Item, 4&gt;</code>, which is why template definitions must be visible in the translation unit (headers or our single <code>main.cpp</code>). C++17's <strong>CTAD (Class Template Argument Deduction)</strong> lets you write <code>std::pair p{1, "torch"};</code> instead of <code>std::pair&lt;int, const char*&gt;</code>. Class templates also support <strong>partial specialization</strong> (e.g. <code>template &lt;typename T&gt; struct Serializer&lt;std::vector&lt;T&gt;&gt;</code>), whereas function templates use overloading or <code>if constexpr</code> instead.</p>
+    </details>
+  </section>
+
+  <!-- Step 24 -->
+  <section class="step" id="step-24">
+    <div class="step-head">
+      <h2>Step 24 — Variadic Templates, Fold Expressions &amp; Perfect Forwarding</h2>
+      <button class="bookmark-btn" data-step="step-24" data-title="Variadic Templates, Fold Expressions & Perfect Forwarding" title="Bookmark this step">☆</button>
+    </div>
+    <p><strong>Variadic templates</strong> (<code>typename... Args</code>) accept any number of heterogeneous arguments at compile time. Pair them with C++17 <strong>fold expressions</strong> to build type-safe loggers (zero <code>printf</code> format-string bugs!), and with <strong>perfect forwarding</strong> (<code>Args&amp;&amp;...</code> + <code>std::forward</code>) to construct objects in place without extra copies:</p>
+    <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;sstream&gt;
+#include &lt;string&gt;
+#include &lt;utility&gt;
+
+// 1. Variadic template + C++17 binary left fold expression
+template &lt;typename... Args&gt;
+std::string format_log(Args&amp;&amp;... args) {
+    std::ostringstream oss;
+    oss &lt;&lt; "[" &lt;&lt; sizeof...(Args) &lt;&lt; " parts] ";
+    (oss &lt;&lt; ... &lt;&lt; std::forward&lt;Args&gt;(args)); // expands to (((oss &lt;&lt; a1) &lt;&lt; a2) &lt;&lt; a3)
+    return oss.str();
+}
+
+// 2. Perfect forwarding factory: preserves lvalue vs rvalue category of every argument
+template &lt;typename RoomT, typename... Args&gt;
+std::unique_ptr&lt;Room&gt; spawn_room(Args&amp;&amp;... args) {
+    return std::make_unique&lt;RoomT&gt;(std::forward&lt;Args&gt;(args)...);
+}
+
+// 3. Unary right fold over addition
+template &lt;typename... Nums&gt;
+constexpr auto sum_all(Nums... nums) {
+    return (nums + ... + 0); // returns 0 even if called with zero arguments!
+}</code></pre>
+    <details class="explain">
+      <summary>Forwarding references (T&amp;&amp;) vs rvalue references &amp; Reference Collapsing</summary>
+      <p><code>int&amp;&amp;</code> is always an rvalue reference, but <code>T&amp;&amp;</code> where <code>T</code> is a <em>deduced template parameter</em> is a <strong>forwarding (universal) reference</strong> that binds to both lvalues and rvalues! Under C++'s reference-collapsing rules (<code>T&amp; &amp;&amp; → T&amp;</code>, <code>T&amp;&amp; &amp;&amp; → T&amp;&amp;</code>), passing an lvalue deduces <code>T = U&amp;</code> while passing an rvalue deduces <code>T = U</code>. Calling <code>std::forward&lt;T&gt;(arg)</code> restores that exact original value category — moving rvalues and copying lvalues.</p>
+    </details>
+  </section>
+
+  <!-- Step 25 -->
+  <section class="step" id="step-25">
+    <div class="step-head">
+      <h2>Step 25 — Type Traits, if constexpr, SFINAE &amp; C++20 Concepts</h2>
+      <button class="bookmark-btn" data-step="step-25" data-title="Type Traits, if constexpr, SFINAE & C++20 Concepts" title="Bookmark this step">☆</button>
+    </div>
+    <p>Unconstrained templates used to produce 200-line error messages when misused. C++17's <code>if constexpr</code> + <code>&lt;type_traits&gt;</code> and C++20's <strong>Concepts &amp; <code>requires</code> clauses</strong> let you state type requirements explicitly and turn template errors into single crisp sentences:</p>
+    <pre><code class="language-cpp">#include &lt;concepts&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;type_traits&gt;
+
+// C++20 Concept: any type with a const describe() method convertible to std::string
+template &lt;typename T&gt;
+concept Describable = requires(const T&amp; obj) {
+    { obj.describe() } -&gt; std::convertible_to&lt;std::string&gt;;
+};
+
+// Abbreviated function template constrained by a Concept
+void print_description(const Describable auto&amp; entity, std::ostream&amp; out) {
+    out &lt;&lt; entity.describe() &lt;&lt; '\n';
+}
+
+// Compile-time branching with if constexpr + &lt;type_traits&gt;:
+// discarded branches aren't even instantiated!
+template &lt;typename T&gt;
+std::string stringify_stat(const T&amp; val) {
+    if constexpr (std::is_same_v&lt;std::remove_cvref_t&lt;T&gt;, bool&gt;) {
+        return val ? "true" : "false";
+    } else if constexpr (std::is_arithmetic_v&lt;T&gt;) {
+        return std::to_string(val);
+    } else if constexpr (Describable&lt;T&gt;) {
+        return val.describe();
+    } else {
+        return std::string(val);
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>SFINAE history &amp; Standard Library Concepts (&lt;concepts&gt;)</summary>
+      <p>Before C++20, constraining templates required <strong>SFINAE</strong> ("Substitution Failure Is Not An Error") with verbose <code>std::enable_if_t&lt;...&gt;</code> tricks. Today, C++20's <code>&lt;concepts&gt;</code> ships ready-made concepts like <code>std::integral</code>, <code>std::floating_point</code>, <code>std::same_as</code>, <code>std::derived_from</code>, <code>std::invocable</code>, <code>std::movable</code>, <code>std::copyable</code>, and <code>std::ranges::range</code>. You can constrain templates with <code>template &lt;Describable T&gt;</code>, a trailing <code>requires</code> clause, or the concise <code>const Describable auto&amp;</code> syntax shown above.</p>
+    </details>
+  </section>
+
+  <!-- Step 26 -->
+  <section class="step" id="step-26">
+    <div class="step-head">
+      <h2>Step 26 — Compile-Time Programming: constexpr, consteval &amp; constinit</h2>
+      <button class="bookmark-btn" data-step="step-26" data-title="Compile-Time Programming: constexpr, consteval & constinit" title="Bookmark this step">☆</button>
+    </div>
+    <p>Modern C++ lets you run real C++ code <em>inside the compiler</em> so lookup tables, hashes, and game balance checks cost <strong>zero runtime CPU cycles</strong>. C++20 adds <code>consteval</code> for functions guaranteed to execute exclusively at compile time:</p>
+    <pre><code class="language-cpp">#include &lt;array&gt;
+#include &lt;cstdint&gt;
+#include &lt;string_view&gt;
+
+// constexpr: runs at compile time when given constant args, OR at runtime otherwise
+constexpr std::uint32_t fnv1a_hash(std::string_view sv) noexcept {
+    std::uint32_t hash = 2166136261u;
+    for (char c : sv) {
+        hash ^= static_cast&lt;std::uint8_t&gt;(c);
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+// consteval (C++20 immediate function): MUST execute at compile time — runtime call is an error!
+consteval std::array&lt;int, 5&gt; build_xp_table() {
+    std::array&lt;int, 5&gt; xp{};
+    for (std::size_t lvl = 0; lvl &lt; xp.size(); ++lvl) {
+        xp[lvl] = static_cast&lt;int&gt;(lvl * lvl * 100);
+    }
+    return xp;
+}
+
+constexpr auto XP_TABLE = build_xp_table(); // baked directly into the binary's read-only data!
+static_assert(XP_TABLE[3] == 900);
+static_assert(fnv1a_hash("north") != fnv1a_hash("south"));
+
+// constinit (C++20): mutable global guaranteed to be constant-initialized before main()
+constinit int global_turn_counter = 0;</code></pre>
+    <details class="explain">
+      <summary>Compile-time switch on strings &amp; C++20 constexpr dynamic memory</summary>
+      <p>Because <code>fnv1a_hash("north")</code> is a compile-time constant, you can even use hashed string literals inside <code>case fnv1a_hash("north"):</code> in a <code>switch</code>! Even more remarkably, C++20 allows <code>std::vector</code> and <code>std::string</code> inside <code>constexpr</code> functions as long as all heap allocations are freed before compile-time evaluation finishes (transient allocation).</p>
+    </details>
+  </section>
+
+  <!-- Step 27 -->
+  <section class="step" id="step-27">
+    <div class="step-head">
+      <h2>Step 27 — Error Handling: Exceptions, noexcept, &lt;charconv&gt; &amp; Result Types</h2>
+      <button class="bookmark-btn" data-step="step-27" data-title="Error Handling: Exceptions, noexcept, <charconv> & Result Types" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++ supports <strong>two</strong> complementary error-handling models: <strong>exceptions</strong> (for truly exceptional failures like corrupted save files, automatically unwinding the stack and running every RAII destructor along the way) and <strong>value-based errors</strong> (<code>std::optional</code>, <code>std::variant&lt;T, Err&gt;</code>, <code>&lt;charconv&gt;</code>, or C++23 <code>std::expected</code>) for expected everyday failures like typos:</p>
+    <pre><code class="language-cpp">#include &lt;charconv&gt;
+#include &lt;optional&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+
+// Custom exception inheriting from std::runtime_error
+class GameError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error; // inherits base constructors!
+};
+
+// Fast, locale-independent, exception-free integer parsing (C++17 &lt;charconv&gt;)
+std::optional&lt;int&gt; parse_int(std::string_view sv) noexcept {
+    int value = 0;
+    const char* begin = sv.data();
+    const char* end   = sv.data() + sv.size();
+    auto [ptr, ec] = std::from_chars(begin, end, value);
+    if (ec == std::errc{} &amp;&amp; ptr == end) {
+        return value;
+    }
+    return std::nullopt;
+}
+
+void load_or_throw(bool file_ok) {
+    if (!file_ok) {
+        throw GameError("Save file is missing or corrupted.");
+    }
+}
+
+void demo_exceptions() {
+    try {
+        load_or_throw(false);
+    } catch (const GameError&amp; err) { // ALWAYS catch exceptions by const reference!
+        std::cerr &lt;&lt; "Error: " &lt;&lt; err.what() &lt;&lt; '\n';
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Exception safety guarantees, why catch by const&amp; &amp; why noexcept matters</summary>
+      <p><strong>Catch by <code>const&amp;</code>:</strong> catching by value (<code>catch (std::exception e)</code>) slices off derived exception data; rethrow the original exception without slicing using bare <code>throw;</code>. <strong>Three safety guarantees:</strong> <em>No-throw</em> (<code>noexcept</code>, never fails — destructors and move ops should be here), <em>Strong</em> (if it throws, state rolls back completely as if never called), and <em>Basic</em> (no leaks, invariants still valid). <strong>Why <code>noexcept</code> speeds up <code>std::vector</code>:</strong> when a <code>std::vector</code> grows, it will <em>move</em> elements only if their move constructor is <code>noexcept</code> — otherwise it falls back to slower deep copies to preserve the strong exception guarantee! Note also C++23's <code>std::expected&lt;T, E&gt;</code> gives you Rust-like <code>Result</code> values right in the standard library.</p>
+    </details>
+  </section>
+
+  <!-- Step 28 -->
+  <section class="step" id="step-28">
+    <div class="step-head">
+      <h2>Step 28 — File I/O (&lt;fstream&gt;), &lt;filesystem&gt;, &lt;random&gt;, &lt;chrono&gt; &amp; &lt;regex&gt;</h2>
+      <button class="bookmark-btn" data-step="step-28" data-title="File I/O (<fstream>), <filesystem>, <random>, <chrono> & <regex>" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++'s standard library gives you cross-platform RAII file streams (<code>&lt;fstream&gt;</code> — no manual <code>fclose</code> to forget!), path manipulation (<code>&lt;filesystem&gt;</code>), statistically sound RNG (<code>&lt;random&gt;</code>), type-safe clocks (<code>&lt;chrono&gt;</code>), and regular expressions (<code>&lt;regex&gt;</code>):</p>
+    <pre><code class="language-cpp">#include &lt;chrono&gt;
+#include &lt;filesystem&gt;
+#include &lt;fstream&gt;
+#include &lt;iostream&gt;
+#include &lt;random&gt;
+#include &lt;regex&gt;
+#include &lt;string&gt;
+
+namespace fs = std::filesystem;
+
+// Save player state to disk — std::ofstream closes automatically on scope exit (RAII)
+void save_game(const fs::path&amp; file, const std::string&amp; room_id, const Player&amp; p) {
+    std::ofstream out(file);
+    if (!out) throw GameError("Could not open save file for writing: " + file.string());
+    out &lt;&lt; room_id &lt;&lt; '\n' &lt;&lt; p.name() &lt;&lt; '\n' &lt;&lt; p.health() &lt;&lt; ' ' &lt;&lt; p.gold() &lt;&lt; '\n';
+}
+
+// Proper modern C++ random dice roll (never use C's biased rand() % N!)
+int roll_d20() {
+    thread_local std::mt19937 rng{std::random_device{}()};
+    std::uniform_int_distribution&lt;int&gt; dist(1, 20);
+    return dist(rng);
+}
+
+void demo_system_libs() {
+    using namespace std::chrono;
+    const auto started = steady_clock::now();
+
+    // Quick regex check for a valid adventurer name (letters/spaces, 1-24 chars)
+    static const std::regex name_pattern(R"(^[A-Za-z][A-Za-z ]{0,23}$)");
+    bool valid = std::regex_match(std::string("Aria the Bold"), name_pattern);
+
+    const auto elapsed_ms = duration_cast&lt;milliseconds&gt;(steady_clock::now() - started);
+    std::cout &lt;&lt; "d20=" &lt;&lt; roll_d20() &lt;&lt; " valid=" &lt;&lt; valid
+              &lt;&lt; " (" &lt;&lt; elapsed_ms.count() &lt;&lt; "ms)\n";
+}</code></pre>
+    <details class="explain">
+      <summary>Why steady_clock beats system_clock for timers &amp; why rand() is broken</summary>
+      <p><code>std::chrono::system_clock</code> can jump backward during NTP sync or daylight saving adjustments; always measure elapsed durations with monotonic <code>std::chrono::steady_clock</code>. Similarly, C's <code>rand() % 20</code> has poor statistical distribution, global shared state (data races in threads), and modulo bias; <code>std::mt19937</code> (Mersenne Twister) paired with <code>std::uniform_int_distribution</code> is fast, uniform, and thread-safe when marked <code>thread_local</code> (and deterministic when seeded with a fixed number in tests!).</p>
+    </details>
+  </section>
+
+  <!-- Step 29 -->
+  <section class="step" id="step-29">
+    <div class="step-head">
+      <h2>Step 29 — Concurrency: std::thread, std::mutex, std::atomic &amp; std::future</h2>
+      <button class="bookmark-btn" data-step="step-29" data-title="Concurrency: std::thread, std::mutex, std::atomic & std::future" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++11 standardized a formal multi-threaded memory model and portable concurrency primitives: <code>std::thread</code> (and C++20's RAII auto-joining <code>std::jthread</code>), <code>std::mutex</code> + <code>std::scoped_lock</code> for mutual exclusion, <code>std::condition_variable</code> for signaling, <code>std::atomic&lt;T&gt;</code> for lock-free counters, and <code>std::async</code>/<code>std::future</code> for task-based parallelism:</p>
+    <pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;future&gt;
+#include &lt;iostream&gt;
+#include &lt;mutex&gt;
+#include &lt;string&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+
+class ThreadSafeLog {
+public:
+    void push(std::string entry) {
+        std::scoped_lock lock(mtx_); // RAII lock: unlocks automatically even on exception!
+        entries_.push_back(std::move(entry));
+        count_.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] int count() const noexcept {
+        return count_.load(std::memory_order_relaxed);
+    }
+
+private:
+    mutable std::mutex mtx_;
+    std::vector&lt;std::string&gt; entries_;
+    std::atomic&lt;int&gt; count_{0};
+};
+
+void demo_concurrency() {
+    ThreadSafeLog log;
+
+    // Task-based concurrency: run an async world integrity check in the background
+    std::future&lt;std::uint32_t&gt; checksum = std::async(std::launch::async, [&amp;log]() {
+        log.push("World integrity verified on worker thread");
+        return fnv1a_hash("cave_mouth->tunnel->lake");
+    });
+
+    // Manual thread (always join() before destruction — or use C++20 std::jthread!)
+    std::thread scout([&amp;log]() { log.push("Scout thread reported clear path"); });
+    scout.join();
+
+    std::cout &lt;&lt; "World hash=" &lt;&lt; checksum.get()
+              &lt;&lt; " log entries=" &lt;&lt; log.count() &lt;&lt; '\n';
+}</code></pre>
+    <details class="explain">
+      <summary>Data races, deadlock-free std::scoped_lock, std::jthread &amp; memory orders</summary>
+      <p>A <strong>data race</strong> (two threads accessing the same non-atomic memory concurrently where at least one writes) is Undefined Behavior in C++. Protect shared state with <code>std::mutex</code> + <code>std::scoped_lock(m1, m2)</code> (which locks multiple mutexes in a deadlock-free order!) or use <code>std::atomic&lt;T&gt;</code>. Never destroy a joinable <code>std::thread</code> without calling <code>.join()</code> or <code>.detach()</code> — doing so calls <code>std::terminate()</code>; C++20's <code>std::jthread</code> fixes this by auto-joining in its destructor and passing a cooperative <code>std::stop_token</code>. Note that Apple Clang's <code>libc++</code> may require <code>-fexperimental-library</code> for <code>std::jthread</code> on older macOS SDKs, whereas <code>std::thread</code> + <code>std::async</code> work universally everywhere.</p>
+    </details>
+  </section>
+
+  <!-- Step 30 -->
+  <section class="step" id="step-30">
+    <div class="step-head">
+      <h2>Step 30 — Modern Frontiers: C++20 Coroutines, Modules &amp; C++23 Highlights</h2>
+      <button class="bookmark-btn" data-step="step-30" data-title="Modern Frontiers: C++20 Coroutines, Modules & C++23 Highlights" title="Bookmark this step">☆</button>
+    </div>
+    <p>C++20 introduced two landmark features that reshape how large C++ programs are structured — <strong>stackless coroutines</strong> (<code>co_yield</code>, <code>co_await</code>, <code>co_return</code>) and <strong>Modules</strong> (<code>export module</code> / <code>import</code>) — followed by ergonomic C++23 additions. Here is a complete, minimal C++20 coroutine <code>DialogueGenerator</code> that lazily yields NPC lines one turn at a time:</p>
+    <pre><code class="language-cpp">#include &lt;coroutine&gt;
+#include &lt;optional&gt;
+#include &lt;string&gt;
+
+// Minimal C++20 coroutine generator (standardized as std::generator in C++23!)
+struct DialogueGen {
+    struct promise_type {
+        std::string current;
+        DialogueGen get_return_object() {
+            return DialogueGen{std::coroutine_handle&lt;promise_type&gt;::from_promise(*this)};
+        }
+        std::suspend_always initial_suspend() noexcept { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        std::suspend_always yield_value(std::string line) {
+            current = std::move(line);
+            return {};
+        }
+        void return_void() noexcept {}
+        void unhandled_exception() { std::terminate(); }
+    };
+
+    std::coroutine_handle&lt;promise_type&gt; handle;
+
+    explicit DialogueGen(std::coroutine_handle&lt;promise_type&gt; h) : handle(h) {}
+    ~DialogueGen() { if (handle) handle.destroy(); }
+    DialogueGen(const DialogueGen&amp;) = delete;
+    DialogueGen(DialogueGen&amp;&amp; o) noexcept : handle(std::exchange(o.handle, {})) {}
+
+    std::optional&lt;std::string&gt; next() {
+        if (!handle || handle.done()) return std::nullopt;
+        handle.resume();
+        if (handle.done()) return std::nullopt;
+        return handle.promise().current;
+    }
+};
+
+DialogueGen old_hermit_script() {
+    co_yield "Hermit: Beware the dripping tunnel to the north.";
+    co_yield "Hermit: Keep your torch lit and your wits sharp.";
+    co_yield "Hermit: Daylight waits beyond the cavern lake.";
+}</code></pre>
+    <details class="explain">
+      <summary>C++20 Modules (graduating beyond #include) &amp; C++23 at a glance</summary>
+      <p><strong>C++20 Modules:</strong> Traditional <code>#include</code> textually copy-pastes tens of thousands of lines into every <code>.cpp</code> file and leaks preprocessor macros. Modules compile an interface once into a binary BMI: <code>export module rpg.world; export class Room { ... };</code> and consumers write <code>import rpg.world;</code> (and in C++23, <code>import std;</code> replaces all standard headers in one line!). <strong>Key C++23 additions</strong> (enable with <code>-std=c++23</code>): <code>std::expected&lt;T, E&gt;</code> for value errors, <code>std::print</code>/<code>std::println</code>, <code>std::generator&lt;T&gt;</code>, <code>std::ranges::to&lt;std::vector&gt;()</code>, <code>std::flat_map</code>, <code>std::mdspan</code> (multidimensional views), <code>if consteval</code>, and <em>deducing <code>this</code></em> (eliminating const/non-const method duplication).</p>
+    </details>
+  </section>
+
+  <!-- Step 31 -->
+  <section class="step" id="step-31">
+    <div class="step-head">
+      <h2>Step 31 — Preprocessor, Attributes, UB, std::source_location &amp; Sanitizers</h2>
+      <button class="bookmark-btn" data-step="step-31" data-title="Preprocessor, Attributes, UB, std::source_location & Sanitizers" title="Bookmark this step">☆</button>
+    </div>
+    <p>In C++, the preprocessor (<code>#include</code>, <code>#define</code>, <code>#ifdef</code>, <code>#pragma once</code>) is reserved for conditional compilation and include guards — replace macro constants with <code>constexpr</code> and function-like macros with templates. Even our test assertion helper no longer needs <code>__FILE__</code> / <code>__LINE__</code> macros thanks to C++20's <code>std::source_location</code>:</p>
+    <pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;source_location&gt;
+#include &lt;string_view&gt;
+
+struct TestRunner {
+    int passed{0};
+    int failed{0};
+
+    // C++20 std::source_location captures the caller's exact file &amp; line with ZERO macros!
+    void check(bool condition,
+               std::string_view label,
+               std::source_location loc = std::source_location::current()) {
+        if (condition) {
+            ++passed;
+            std::cout &lt;&lt; "[pass] " &lt;&lt; label &lt;&lt; '\n';
+        } else {
+            ++failed;
+            std::cerr &lt;&lt; "[FAIL] " &lt;&lt; label
+                      &lt;&lt; " (" &lt;&lt; loc.file_name() &lt;&lt; ':' &lt;&lt; loc.line() &lt;&lt; ")\n";
+        }
+    }
+};</code></pre>
+    <p>Always run your test suite with Clang's <strong>AddressSanitizer (ASan)</strong> and <strong>UndefinedBehaviorSanitizer (UBSan)</strong> enabled — they instrument every memory access, signed overflow, and null dereference at runtime:</p>
+    <pre><code>clang++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -g -O0 -fsanitize=address,undefined main.cpp -o adventure
+./adventure test</code></pre>
+    <details class="explain">
+      <summary>Standard Attributes, Undefined Behavior checklist &amp; Ecosystem (CMake / Catch2)</summary>
+      <p><strong>Standard Attributes:</strong> <code>[[nodiscard]]</code> warns if a return value is ignored; <code>[[maybe_unused]]</code> silences unused variable warnings; <code>[[fallthrough]]</code> documents intentional <code>switch</code> fallthrough; <code>[[deprecated("use new_fn")]]</code> flags obsolete APIs; <code>[[likely]]</code> / <code>[[unlikely]]</code> guide branch layout. <strong>Common UB traps:</strong> dereferencing <code>nullptr</code> or past-the-end iterators, returning a reference/<code>string_view</code> to a local variable, reading uninitialized scalars, signed integer overflow, out-of-bounds indexing (<code>vec[i]</code> vs bounds-checked <code>vec.at(i)</code>), and data races — ASan + UBSan catch nearly all of them immediately. When you later scale past one file, <strong>CMake</strong> orchestrates multi-file builds and <strong>Catch2</strong> or <strong>GoogleTest</strong> provide full test runners.</p>
+    </details>
+  </section>
+
+  <!-- Step 32 -->
+  <section class="step" id="step-32">
+    <div class="step-head">
+      <h2>Step 32 — Ship It: The Complete Single-File C++ Text Adventure (main.cpp)</h2>
+      <button class="bookmark-btn" data-step="step-32" data-title="Ship It: The Complete Single-File C++ Text Adventure (main.cpp)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Every feature from Steps 1–31 comes together in one self-contained, warning-free C++20 file: <code>main.cpp</code>. Expand the full listing below, save it as <code>main.cpp</code>, compile with sanitizers, run all 16 built-in tests, play through the cavern, and step through live C++ objects in <code>lldb</code>:</p>
+    <details class="explain">
+      <summary>Full single-file listing: main.cpp (C++20, zero dependencies)</summary>
+      <pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;array&gt;
+#include &lt;atomic&gt;
+#include &lt;bitset&gt;
+#include &lt;cctype&gt;
+#include &lt;charconv&gt;
+#include &lt;chrono&gt;
+#include &lt;compare&gt;
+#include &lt;concepts&gt;
+#include &lt;coroutine&gt;
+#include &lt;cstdint&gt;
+#include &lt;exception&gt;
+#include &lt;filesystem&gt;
+#include &lt;fstream&gt;
+#include &lt;functional&gt;
+#include &lt;future&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;memory&gt;
+#include &lt;mutex&gt;
+#include &lt;numeric&gt;
+#include &lt;optional&gt;
+#include &lt;random&gt;
+#include &lt;ranges&gt;
+#include &lt;source_location&gt;
+#include &lt;span&gt;
+#include &lt;sstream&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+#include &lt;unordered_map&gt;
+#include &lt;unordered_set&gt;
+#include &lt;utility&gt;
+#include &lt;variant&gt;
+#include &lt;vector&gt;
+
+namespace rpg {
+
+namespace fs = std::filesystem;
+
+// ---- Compile-time constants, hashing, and user-defined literals ----
+
+constexpr std::string_view BANNER = R"(
+  _____________________________
+ /   CAVERN OF ECHOES (C++)    \
+ \_____________________________/
+)";
+
+struct HitPoints { int value; };
+struct GoldCoins { int value; };
+
+constexpr HitPoints operator""_hp(unsigned long long v) noexcept {
+    return HitPoints{static_cast&lt;int&gt;(v)};
+}
+constexpr GoldCoins operator""_gold(unsigned long long v) noexcept {
+    return GoldCoins{static_cast&lt;int&gt;(v)};
+}
+
+constexpr std::uint32_t fnv1a_hash(std::string_view sv) noexcept {
+    std::uint32_t hash = 2166136261u;
+    for (char c : sv) {
+        hash ^= static_cast&lt;std::uint8_t&gt;(c);
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+consteval std::array&lt;int, 4&gt; build_xp_curve() {
+    return {0, 100, 400, 900};
+}
+
+constexpr auto XP_CURVE = build_xp_curve();
+static_assert(XP_CURVE[2] == 400);
+static_assert(fnv1a_hash("north") != fnv1a_hash("south"));
+
+// ---- Concepts, variadic fold logger &amp; generic registry ----
+
+template &lt;typename T&gt;
+concept Describable = requires(const T&amp; obj) {
+    { obj.describe() } -&gt; std::convertible_to&lt;std::string&gt;;
+};
+
+template &lt;typename... Args&gt;
+std::string format_log(Args&amp;&amp;... args) {
+    std::ostringstream oss;
+    (oss &lt;&lt; ... &lt;&lt; std::forward&lt;Args&gt;(args));
+    return oss.str();
+}
+
+template &lt;typename Key, typename Value&gt;
+class Registry {
+public:
+    void put(Key k, Value v) { entries_.insert_or_assign(std::move(k), std::move(v)); }
+    [[nodiscard]] const Value* find(const Key&amp; k) const {
+        auto it = entries_.find(k);
+        return it == entries_.end() ? nullptr : &amp;it-&gt;second;
+    }
+private:
+    std::unordered_map&lt;Key, Value&gt; entries_;
+};
+
+// ---- Custom exception ----
+
+class GameError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
+
+// ---- Enums &amp; string helpers ----
+
+enum class Direction : std::uint8_t { North, South, East, West };
+enum class Verb      : std::uint8_t { Look, Go, Take, Drop, Talk, Roll, Inventory, Map, Save, Load, Help, Quit };
+enum class GameState : std::uint8_t { Playing, Won, Lost, Quit };
+
+constexpr std::string_view to_string(Direction dir) noexcept {
+    using enum Direction;
+    switch (dir) {
+        case North: return "north";
+        case South: return "south";
+        case East:  return "east";
+        case West:  return "west";
+    }
+    return "unknown";
+}
+
+std::string_view trim_view(std::string_view sv) noexcept {
+    while (!sv.empty() &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(sv.front()))) sv.remove_prefix(1);
+    while (!sv.empty() &amp;&amp; std::isspace(static_cast&lt;unsigned char&gt;(sv.back())))  sv.remove_suffix(1);
+    return sv;
+}
+
+std::string to_lower(std::string_view sv) {
+    std::string out(sv);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
+        return static_cast&lt;char&gt;(std::tolower(c));
+    });
+    return out;
+}
+
+std::pair&lt;std::string, std::string&gt; split_command(std::string_view line) {
+    auto cleaned = trim_view(line);
+    if (auto pos = cleaned.find(' '); pos != std::string_view::npos) {
+        return {to_lower(cleaned.substr(0, pos)), to_lower(trim_view(cleaned.substr(pos + 1)))};
+    }
+    return {to_lower(cleaned), ""};
+}
+
+std::optional&lt;Direction&gt; parse_direction(std::string_view s) noexcept {
+    if (s == "north" || s == "n") return Direction::North;
+    if (s == "south" || s == "s") return Direction::South;
+    if (s == "east"  || s == "e") return Direction::East;
+    if (s == "west"  || s == "w") return Direction::West;
+    return std::nullopt;
+}
+
+std::optional&lt;Verb&gt; parse_verb(std::string_view s) noexcept {
+    if (s == "look" || s == "l")            return Verb::Look;
+    if (s == "go"   || s == "move")         return Verb::Go;
+    if (s == "take" || s == "get")          return Verb::Take;
+    if (s == "drop")                        return Verb::Drop;
+    if (s == "talk" || s == "speak")        return Verb::Talk;
+    if (s == "roll")                        return Verb::Roll;
+    if (s == "inventory" || s == "inv" || s == "i") return Verb::Inventory;
+    if (s == "map"  || s == "m")            return Verb::Map;
+    if (s == "save")                        return Verb::Save;
+    if (s == "load")                        return Verb::Load;
+    if (s == "help" || s == "?")            return Verb::Help;
+    if (s == "quit" || s == "q" || s == "exit") return Verb::Quit;
+    return std::nullopt;
+}
+
+std::optional&lt;int&gt; parse_int(std::string_view sv) noexcept {
+    int value = 0;
+    auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), value);
+    return (ec == std::errc{} &amp;&amp; ptr == sv.data() + sv.size()) ? std::optional&lt;int&gt;{value} : std::nullopt;
+}
+
+int roll_die(int sides, std::mt19937&amp; rng) {
+    std::uniform_int_distribution&lt;int&gt; dist(1, std::max(2, sides));
+    return dist(rng);
+}
+
+// ---- Value-semantic Item (&lt;=&gt; spaceship) &amp; variant Encounter ----
+
+struct Item {
+    std::string name;
+    int weight{1};
+    int value{0};
+
+    auto operator&lt;=&gt;(const Item&amp;) const = default;
+    Item&amp; operator+=(GoldCoins bonus) noexcept { value += bonus.value; return *this; }
+    explicit operator bool() const noexcept { return !name.empty(); }
+
+    friend std::ostream&amp; operator&lt;&lt;(std::ostream&amp; os, const Item&amp; it) {
+        return os &lt;&lt; it.name &lt;&lt; " (" &lt;&lt; it.value &lt;&lt; "g)";
+    }
+};
+
+struct GoldPile  { int coins; };
+struct LootItem  { Item item; };
+struct SpikeTrap { int damage; };
+using Encounter = std::variant&lt;std::monostate, GoldPile, LootItem, SpikeTrap&gt;;
+
+template &lt;class... Ts&gt; struct Overloaded : Ts... { using Ts::operator()...; };
+template &lt;class... Ts&gt; Overloaded(Ts...) -&gt; Overloaded&lt;Ts...&gt;;
+
+// ---- C++20 Coroutine Dialogue Generator ----
+
+struct DialogueGen {
+    struct promise_type {
+        std::string current;
+        DialogueGen get_return_object() {
+            return DialogueGen{std::coroutine_handle&lt;promise_type&gt;::from_promise(*this)};
+        }
+        std::suspend_always initial_suspend() noexcept { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        std::suspend_always yield_value(std::string line) {
+            current = std::move(line);
+            return {};
+        }
+        void return_void() noexcept {}
+        void unhandled_exception() { std::terminate(); }
+    };
+
+    std::coroutine_handle&lt;promise_type&gt; handle;
+
+    explicit DialogueGen(std::coroutine_handle&lt;promise_type&gt; h) noexcept : handle(h) {}
+    ~DialogueGen() { if (handle) handle.destroy(); }
+    DialogueGen(const DialogueGen&amp;) = delete;
+    DialogueGen&amp; operator=(const DialogueGen&amp;) = delete;
+    DialogueGen(DialogueGen&amp;&amp; o) noexcept : handle(std::exchange(o.handle, {})) {}
+    DialogueGen&amp; operator=(DialogueGen&amp;&amp; o) noexcept {
+        if (this != &amp;o) {
+            if (handle) handle.destroy();
+            handle = std::exchange(o.handle, {});
+        }
+        return *this;
+    }
+
+    std::optional&lt;std::string&gt; next() {
+        if (!handle || handle.done()) return std::nullopt;
+        handle.resume();
+        if (handle.done()) return std::nullopt;
+        return handle.promise().current;
+    }
+};
+
+DialogueGen cave_hermit_lines() {
+    co_yield "Hermit: The tunnel to the north glitters with lost coins.";
+    co_yield "Hermit: Carry your torch and climb past the cavern lake to escape.";
+    co_yield "Hermit: Good fortune, traveler.";
+}
+
+// ---- Player class (encapsulation, RAII, spans &amp; ranges) ----
+
+class Player {
+public:
+    explicit Player(std::string name) : Player(std::move(name), 100_hp, 0_gold) {}
+    Player(std::string name, HitPoints max_hp, GoldCoins gold)
+        : name_(std::move(name)), health_(max_hp.value), max_hp_(max_hp.value), gold_(gold.value) {}
+
+    [[nodiscard]] const std::string&amp; name() const noexcept { return name_; }
+    [[nodiscard]] int health() const noexcept { return health_; }
+    [[nodiscard]] int gold() const noexcept { return gold_; }
+    [[nodiscard]] bool is_alive() const noexcept { return health_ &gt; 0; }
+    [[nodiscard]] std::span&lt;const Item&gt; inventory() const noexcept { return items_; }
+
+    void set_stats(std::string name, int hp, int gold) {
+        name_ = std::move(name);
+        health_ = std::clamp(hp, 0, max_hp_);
+        gold_ = std::max(0, gold);
+    }
+
+    Player&amp; take_damage(HitPoints dmg) noexcept {
+        health_ = std::max(0, health_ - std::max(0, dmg.value));
+        return *this;
+    }
+
+    Player&amp; add_gold(GoldCoins coins) noexcept {
+        gold_ = std::max(0, gold_ + coins.value);
+        return *this;
+    }
+
+    void add_item(Item item) { items_.push_back(std::move(item)); }
+
+    bool drop_item(std::string_view item_name) {
+        auto removed = std::erase_if(items_, [&amp;](const Item&amp; it) { return it.name == item_name; });
+        return removed &gt; 0;
+    }
+
+    [[nodiscard]] bool has_item(std::string_view item_name) const {
+        return std::ranges::any_of(items_, [&amp;](const Item&amp; it) { return it.name == item_name; });
+    }
+
+    [[nodiscard]] int inventory_value() const {
+        return std::accumulate(items_.begin(), items_.end(), 0,
+                               [](int sum, const Item&amp; it) { return sum + it.value; });
+    }
+
+    [[nodiscard]] std::string describe() const {
+        ++inspections_;
+        return format_log(name_, " [HP: ", health_, "/", max_hp_, ", Gold: ", gold_, "]");
+    }
+
+private:
+    std::string name_;
+    int health_{100};
+    int max_hp_{100};
+    int gold_{0};
+    std::vector&lt;Item&gt; items_;
+    mutable int inspections_{0};
+};
+
+static_assert(Describable&lt;Player&gt;);
+
+// ---- Polymorphic Room hierarchy ----
+
+class Room {
+public:
+    Room(std::string id, std::string desc, Encounter encounter = std::monostate{})
+        : id_(std::move(id)), desc_(std::move(desc)), encounter_(std::move(encounter)) {}
+
+    virtual ~Room() = default;
+
+    [[nodiscard]] const std::string&amp; id() const noexcept { return id_; }
+    [[nodiscard]] std::string describe() const { return desc_; }
+
+    virtual std::string on_enter(Player&amp; player) {
+        auto active = std::exchange(encounter_, std::monostate{});
+        return std::visit(Overloaded{
+            [](std::monostate) -&gt; std::string { return ""; },
+            [&amp;](const GoldPile&amp; g) -&gt; std::string {
+                player.add_gold(GoldCoins{g.coins});
+                return format_log("You scoop up ", g.coins, " gold coins.");
+            },
+            [&amp;](LootItem&amp; loot) -&gt; std::string {
+                std::string msg = format_log("You pick up the ", loot.item.name, ".");
+                player.add_item(std::move(loot.item));
+                return msg;
+            },
+            [&amp;](const SpikeTrap&amp; trap) -&gt; std::string {
+                player.take_damage(HitPoints{trap.damage});
+                return format_log("A hidden floor dart grazes you for ", trap.damage, " damage!");
+            },
+        }, active);
+    }
+
+    [[nodiscard]] virtual bool triggers_victory() const noexcept { return false; }
+
+protected:
+    std::string id_;
+    std::string desc_;
+    Encounter encounter_;
+};
+
+static_assert(Describable&lt;Room&gt;);
+
+class CaveMouth final : public Room {
+public:
+    CaveMouth()
+        : Room("cave_mouth",
+               "You stand at the mouth of a dark cave. A path leads north. An old hermit sits nearby.",
+               LootItem{Item{"torch", 1, 5}}) {}
+};
+
+class TreasureTunnel final : public Room {
+public:
+    TreasureTunnel()
+        : Room("tunnel",
+               "A cramped tunnel of dripping stone runs north and south.",
+               GoldPile{10}) {}
+};
+
+class CavernLake final : public Room {
+public:
+    CavernLake()
+        : Room("lake",
+               "A still black lake fills the cavern. A stone stair climbs north toward daylight.",
+               SpikeTrap{5}) {}
+};
+
+class DaylightExit final : public Room {
+public:
+    DaylightExit()
+        : Room("daylight",
+               "Warm sunlight floods the rocky ridge. You have escaped the cavern!",
+               std::monostate{}) {}
+
+    [[nodiscard]] bool triggers_victory() const noexcept override { return true; }
+};
+
+// ---- Thread-safe event log &amp; Game engine ----
+
+class Game {
+public:
+    Game(std::string player_name, fs::path save_path = "savegame.txt")
+        : player_(std::move(player_name)),
+          save_path_(std::move(save_path)),
+          hermit_(cave_hermit_lines()),
+          started_at_(std::chrono::steady_clock::now()) {
+        build_world();
+        register_commands();
+    }
+
+    // Background async check proving thread-safe std::future + std::atomic + std::mutex
+    std::uint32_t verify_world_async() {
+        std::future&lt;std::uint32_t&gt; job = std::async(std::launch::async, [this]() {
+            std::scoped_lock lock(log_mtx_);
+            std::string signature;
+            for (const auto&amp; [id, _] : rooms_) signature += id + ';';
+            audit_runs_.fetch_add(1, std::memory_order_relaxed);
+            return fnv1a_hash(signature);
+        });
+        return job.get();
+    }
+
+    void enter_current(std::ostream&amp; out) {
+        visited_.insert(current_room_);
+        Room&amp; room = *rooms_.at(current_room_);
+        out &lt;&lt; room.describe() &lt;&lt; '\n';
+        if (std::string event = room.on_enter(player_); !event.empty()) {
+            out &lt;&lt; event &lt;&lt; '\n';
+        }
+        if (room.triggers_victory()) {
+            state_ = GameState::Won;
+        } else if (!player_.is_alive()) {
+            state_ = GameState::Lost;
+        }
+    }
+
+    void handle_line(std::string_view line, std::ostream&amp; out) {
+        auto [verb_str, noun] = split_command(line);
+        if (verb_str.empty()) return;
+
+        auto verb = parse_verb(verb_str);
+        if (!verb) {
+            out &lt;&lt; "Unknown command '" &lt;&lt; verb_str &lt;&lt; "'. Type 'help' for options.\n";
+            return;
+        }
+        commands_.at(*verb)(noun, out);
+    }
+
+    void run(std::istream&amp; in, std::ostream&amp; out) {
+        out &lt;&lt; BANNER &lt;&lt; '\n';
+        out &lt;&lt; "Welcome, " &lt;&lt; player_.name() &lt;&lt; "! (World checksum: 0x"
+            &lt;&lt; std::hex &lt;&lt; verify_world_async() &lt;&lt; std::dec &lt;&lt; ")\n";
+        enter_current(out);
+
+        while (state_ == GameState::Playing) {
+            out &lt;&lt; "&gt; ";
+            std::string line;
+            if (!std::getline(in, line)) break;
+            try {
+                handle_line(line, out);
+            } catch (const GameError&amp; err) {
+                out &lt;&lt; "Error: " &lt;&lt; err.what() &lt;&lt; '\n';
+            }
+        }
+
+        auto secs = std::chrono::duration_cast&lt;std::chrono::seconds&gt;(
+                        std::chrono::steady_clock::now() - started_at_).count();
+        if (state_ == GameState::Won) {
+            out &lt;&lt; "Victory! " &lt;&lt; player_.describe() &lt;&lt; " (Time: " &lt;&lt; secs &lt;&lt; "s)\n";
+        } else if (state_ == GameState::Lost) {
+            out &lt;&lt; "You fell in the dark. Game over.\n";
+        } else {
+            out &lt;&lt; "Farewell, " &lt;&lt; player_.name() &lt;&lt; ".\n";
+        }
+    }
+
+    void save_to_disk() const {
+        std::ofstream out(save_path_);
+        if (!out) throw GameError("Unable to open save file: " + save_path_.string());
+        out &lt;&lt; current_room_ &lt;&lt; '\n'
+            &lt;&lt; player_.name() &lt;&lt; '\n'
+            &lt;&lt; player_.health() &lt;&lt; ' ' &lt;&lt; player_.gold() &lt;&lt; '\n';
+    }
+
+    void load_from_disk() {
+        std::ifstream in(save_path_);
+        if (!in) throw GameError("No save file found at: " + save_path_.string());
+        std::string room_id, hero_name;
+        int hp = 0, gold = 0;
+        if (!std::getline(in, room_id) || !std::getline(in, hero_name) || !(in &gt;&gt; hp &gt;&gt; gold)) {
+            throw GameError("Save file is corrupted.");
+        }
+        if (!rooms_.contains(room_id)) throw GameError("Unknown saved room: " + room_id);
+        current_room_ = std::move(room_id);
+        player_.set_stats(std::move(hero_name), hp, gold);
+        visited_.insert(current_room_);
+    }
+
+    [[nodiscard]] GameState state() const noexcept { return state_; }
+    [[nodiscard]] const Player&amp; player() const noexcept { return player_; }
+    [[nodiscard]] const std::string&amp; current_room() const noexcept { return current_room_; }
+    [[nodiscard]] std::size_t visited_count() const noexcept { return visited_.size(); }
+    [[nodiscard]] std::size_t room_count() const noexcept { return rooms_.size(); }
+
+private:
+    void build_world() {
+        auto add_room = [this](std::unique_ptr&lt;Room&gt; r) {
+            std::string id = r-&gt;id();
+            rooms_.try_emplace(std::move(id), std::move(r));
+        };
+        add_room(std::make_unique&lt;CaveMouth&gt;());
+        add_room(std::make_unique&lt;TreasureTunnel&gt;());
+        add_room(std::make_unique&lt;CavernLake&gt;());
+        add_room(std::make_unique&lt;DaylightExit&gt;());
+
+        exits_["cave_mouth"][Direction::North] = "tunnel";
+        exits_["tunnel"][Direction::South]     = "cave_mouth";
+        exits_["tunnel"][Direction::North]     = "lake";
+        exits_["lake"][Direction::South]       = "tunnel";
+        exits_["lake"][Direction::North]       = "daylight";
+
+        lore_.put("torch", "A pitch-soaked pine torch that keeps shadows at bay.");
+        lore_.put("ruby", "A glimmering subterranean gem.");
+        quest_flags_.set(0); // quest started
+    }
+
+    void register_commands() {
+        commands_[Verb::Look] = [this](std::string_view, std::ostream&amp; out) {
+            out &lt;&lt; rooms_.at(current_room_)-&gt;describe() &lt;&lt; '\n';
+            out &lt;&lt; player_.describe() &lt;&lt; '\n';
+        };
+
+        commands_[Verb::Go] = [this](std::string_view noun, std::ostream&amp; out) {
+            auto dir = parse_direction(noun);
+            if (!dir) { out &lt;&lt; "Go where? Try: north, south, east, west.\n"; return; }
+            auto room_it = exits_.find(current_room_);
+            if (room_it == exits_.end() || !room_it-&gt;second.contains(*dir)) {
+                out &lt;&lt; "You cannot go " &lt;&lt; to_string(*dir) &lt;&lt; " from here.\n";
+                return;
+            }
+            current_room_ = room_it-&gt;second.at(*dir);
+            enter_current(out);
+        };
+
+        commands_[Verb::Take] = [this](std::string_view noun, std::ostream&amp; out) {
+            if (noun.empty()) { out &lt;&lt; "Take what?\n"; return; }
+            player_.add_item(Item{std::string(noun), 1, 5});
+            out &lt;&lt; "You tuck the " &lt;&lt; noun &lt;&lt; " into your pack.\n";
+        };
+
+        commands_[Verb::Drop] = [this](std::string_view noun, std::ostream&amp; out) {
+            if (player_.drop_item(noun)) {
+                out &lt;&lt; "You drop the " &lt;&lt; noun &lt;&lt; ".\n";
+            } else {
+                out &lt;&lt; "You aren't carrying '" &lt;&lt; noun &lt;&lt; "'.\n";
+            }
+        };
+
+        commands_[Verb::Talk] = [this](std::string_view, std::ostream&amp; out) {
+            if (auto line = hermit_.next()) {
+                out &lt;&lt; *line &lt;&lt; '\n';
+            } else {
+                out &lt;&lt; "The cavern falls silent.\n";
+            }
+        };
+
+        commands_[Verb::Roll] = [this](std::string_view noun, std::ostream&amp; out) {
+            int sides = parse_int(noun).value_or(20);
+            out &lt;&lt; "You roll a d" &lt;&lt; std::max(2, sides) &lt;&lt; ": " &lt;&lt; roll_die(sides, rng_) &lt;&lt; '\n';
+        };
+
+        commands_[Verb::Inventory] = [this](std::string_view, std::ostream&amp; out) {
+            auto inv = player_.inventory();
+            if (inv.empty()) { out &lt;&lt; "Your pack is empty.\n"; return; }
+            out &lt;&lt; "Carrying (total " &lt;&lt; player_.inventory_value() &lt;&lt; "g): ";
+            bool first = true;
+            for (const Item&amp; it : inv) {
+                if (!first) out &lt;&lt; ", ";
+                out &lt;&lt; it;
+                first = false;
+            }
+            out &lt;&lt; '\n';
+        };
+
+        commands_[Verb::Map] = [this](std::string_view, std::ostream&amp; out) {
+            out &lt;&lt; "Explored " &lt;&lt; visited_.size() &lt;&lt; " of " &lt;&lt; rooms_.size() &lt;&lt; " areas.\n";
+        };
+
+        commands_[Verb::Save] = [this](std::string_view, std::ostream&amp; out) {
+            save_to_disk();
+            out &lt;&lt; "Game saved.\n";
+        };
+
+        commands_[Verb::Load] = [this](std::string_view, std::ostream&amp; out) {
+            load_from_disk();
+            out &lt;&lt; "Game loaded.\n" &lt;&lt; rooms_.at(current_room_)-&gt;describe() &lt;&lt; '\n';
+        };
+
+        commands_[Verb::Help] = [](std::string_view, std::ostream&amp; out) {
+            out &lt;&lt; "Commands: look, go &lt;dir&gt;, take &lt;item&gt;, drop &lt;item&gt;, talk, roll [N], inventory, map, save, load, quit\n";
+        };
+
+        commands_[Verb::Quit] = [this](std::string_view, std::ostream&amp; out) {
+            state_ = GameState::Quit;
+            out &lt;&lt; "Ending adventure...\n";
+        };
+    }
+
+    Player player_;
+    fs::path save_path_;
+    std::string current_room_{"cave_mouth"};
+    GameState state_{GameState::Playing};
+    std::unordered_map&lt;std::string, std::unique_ptr&lt;Room&gt;&gt; rooms_;
+    std::unordered_map&lt;std::string, std::map&lt;Direction, std::string&gt;&gt; exits_;
+    std::unordered_set&lt;std::string&gt; visited_;
+    std::unordered_map&lt;Verb, std::function&lt;void(std::string_view, std::ostream&amp;)&gt;&gt; commands_;
+    Registry&lt;std::string, std::string&gt; lore_;
+    std::bitset&lt;8&gt; quest_flags_;
+    DialogueGen hermit_;
+    std::mt19937 rng_{std::random_device{}()};
+    std::chrono::steady_clock::time_point started_at_;
+    mutable std::mutex log_mtx_;
+    std::atomic&lt;int&gt; audit_runs_{0};
+};
+
+// ---- Zero-macro C++20 Test Runner using std::source_location ----
+
+struct TestRunner {
+    int passed{0};
+    int failed{0};
+
+    void check(bool cond,
+               std::string_view label,
+               std::source_location loc = std::source_location::current()) {
+        if (cond) {
+            ++passed;
+            std::cout &lt;&lt; "[pass] " &lt;&lt; label &lt;&lt; '\n';
+        } else {
+            ++failed;
+            std::cerr &lt;&lt; "[FAIL] " &lt;&lt; label
+                      &lt;&lt; " (" &lt;&lt; loc.file_name() &lt;&lt; ':' &lt;&lt; loc.line() &lt;&lt; ")\n";
+        }
+    }
+};
+
+int run_tests() {
+    TestRunner t;
+
+    // 1. Parsing &amp; string_view
+    auto [v, n] = split_command("  GO   North  ");
+    t.check(v == "go" &amp;&amp; n == "north", "split_command trims and lowercases");
+    t.check(parse_direction("n") == Direction::North, "parse_direction short alias");
+    t.check(!parse_direction("up").has_value(), "parse_direction rejects invalid");
+
+    // 2. Operators (&lt;=&gt;) &amp; user-defined literals
+    Item torch{"torch", 1, 5};
+    torch += 10_gold;
+    t.check(torch.value == 15 &amp;&amp; static_cast&lt;bool&gt;(torch), "Item += _gold &amp; operator bool");
+    t.check(Item{"a", 1, 1} &lt; Item{"b", 1, 1}, "C++20 spaceship operator&lt;=&gt;");
+
+    // 3. Coroutine dialogue generator
+    auto gen = cave_hermit_lines();
+    t.check(gen.next().has_value() &amp;&amp; gen.next().has_value() &amp;&amp; gen.next().has_value(), "coroutine yields 3 lines");
+    t.check(!gen.next().has_value(), "coroutine terminates cleanly");
+
+    // 4. Full gameplay, inventory, save/load round-trip, and win condition
+    fs::path tmp_save = fs::temp_directory_path() / "cpp_rpg_test_save.txt";
+    {
+        Game g("Aria", tmp_save);
+        std::ostringstream sink;
+        g.enter_current(sink);
+        t.check(g.player().has_item("torch"), "CaveMouth grants torch");
+
+        g.handle_line("go north", sink);
+        t.check(g.current_room() == "tunnel" &amp;&amp; g.player().gold() == 10, "Tunnel grants 10 gold");
+
+        g.handle_line("save", sink);
+        t.check(fs::exists(tmp_save), "Save file created on disk");
+
+        g.handle_line("go north", sink);
+        t.check(g.current_room() == "lake" &amp;&amp; g.player().health() == 95, "Lake trap deals 5 dmg");
+
+        g.handle_line("go north", sink);
+        t.check(g.state() == GameState::Won, "Reaching daylight wins the game");
+    }
+    {
+        Game reloaded("Placeholder", tmp_save);
+        std::ostringstream sink;
+        reloaded.handle_line("load", sink);
+        t.check(reloaded.current_room() == "tunnel" &amp;&amp; reloaded.player().name() == "Aria" &amp;&amp;
+                reloaded.player().gold() == 10, "Load restores saved room, name, and gold");
+    }
+    fs::remove(tmp_save);
+
+    // 5. Async world integrity check &amp; &lt;charconv&gt; / &lt;random&gt;
+    Game async_game("Tester", tmp_save);
+    t.check(async_game.verify_world_async() != 0u, "std::async world checksum succeeds");
+    t.check(parse_int("20") == 20 &amp;&amp; !parse_int("20x").has_value(), "std::from_chars integer parsing");
+    std::mt19937 seeded_rng{42};
+    int d20 = roll_die(20, seeded_rng);
+    t.check(d20 &gt;= 1 &amp;&amp; d20 &lt;= 20, "std::mt19937 dice roll in [1, 20]");
+
+    std::cout &lt;&lt; "\nSummary: " &lt;&lt; t.passed &lt;&lt; " passed, " &lt;&lt; t.failed &lt;&lt; " failed.\n";
+    return t.failed == 0 ? 0 : 1;
+}
+
+} // namespace rpg
+
+int main(int argc, char* argv[]) {
+    if (argc &gt; 1 &amp;&amp; std::string_view(argv[1]) == "test") {
+        return rpg::run_tests();
+    }
+
+    std::cout &lt;&lt; "What is your name, adventurer? ";
+    std::string hero_name;
+    if (!std::getline(std::cin, hero_name) || rpg::trim_view(hero_name).empty()) {
+        hero_name = "Aria";
+    }
+
+    rpg::Game game(hero_name);
+    game.run(std::cin, std::cout);
+    return 0;
+}</code></pre>
+    </details>
+    <p><strong>1. Debug + Sanitizer build &amp; self-tests:</strong></p>
+    <pre><code>clang++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -g -O0 -fsanitize=address,undefined main.cpp -o adventure
+./adventure test</code></pre>
+    <pre><code>[pass] split_command trims and lowercases
+[pass] parse_direction short alias
+[pass] parse_direction rejects invalid
+[pass] Item += _gold &amp; operator bool
+[pass] C++20 spaceship operator&lt;=&gt;
+[pass] coroutine yields 3 lines
+[pass] coroutine terminates cleanly
+[pass] CaveMouth grants torch
+[pass] Tunnel grants 10 gold
+[pass] Save file created on disk
+[pass] Lake trap deals 5 dmg
+[pass] Reaching daylight wins the game
+[pass] Load restores saved room, name, and gold
+[pass] std::async world checksum succeeds
+[pass] std::from_chars integer parsing
+[pass] std::mt19937 dice roll in [1, 20]
+
+Summary: 16 passed, 0 failed.</code></pre>
+    <p><strong>2. Play the native executable (or build an optimized release with <code>-O2</code>):</strong></p>
+    <pre><code>clang++ -std=c++20 -Wall -Wextra -Wpedantic -O2 main.cpp -o adventure
+./adventure</code></pre>
+    <pre><code>What is your name, adventurer? Aria
+
+  _____________________________
+ /   CAVERN OF ECHOES (C++)    \
+ \_____________________________/
+
+Welcome, Aria! (World checksum: 0x9634847f)
+You stand at the mouth of a dark cave. A path leads north. An old hermit sits nearby.
+You pick up the torch.
+&gt; talk
+Hermit: The tunnel to the north glitters with lost coins.
+&gt; roll 20
+You roll a d20: 17
+&gt; go north
+A cramped tunnel of dripping stone runs north and south.
+You scoop up 10 gold coins.
+&gt; inventory
+Carrying (total 5g): torch (5g)
+&gt; map
+Explored 2 of 4 areas.
+&gt; save
+Game saved.
+&gt; go north
+A still black lake fills the cavern. A stone stair climbs north toward daylight.
+A hidden floor dart grazes you for 5 damage!
+&gt; go north
+Warm sunlight floods the rocky ridge. You have escaped the cavern!
+Victory! Aria [HP: 95/100, Gold: 10] (Time: 12s)</code></pre>
+    <p><strong>3. Final LLDB Deep-Dive (inspecting STL containers, smart pointers &amp; vtables live):</strong></p>
+    <pre><code>clang++ -std=c++20 -g -O0 main.cpp -o adventure
+lldb -- ./adventure test
+(lldb) b rpg::Room::on_enter
+(lldb) r
+(lldb) fr v                     # inspect this, player, and active std::variant
+(lldb) p player.name_           # inspect private fields directly inside the debugger!
+(lldb) p player.items_          # LLDB pretty-prints std::vector elements automatically
+(lldb) p *this                  # shows the dynamic derived Room &amp; its Encounter variant
+(lldb) p player.health_ = 999   # mutate live C++ object state mid-flight
+(lldb) bt                       # inspect the full demangled C++ call stack
+(lldb) c
+(lldb) q</code></pre>
+    <details class="explain">
+      <summary>What you have mastered across all 32 steps</summary>
+      <p>From a 7-line <code>Hello World</code> stepped through in <code>lldb</code> to a complete C++20 application, you have used the entire surface area of modern C++: fundamental types, fixed-width integers, bitwise flags, named casts, references &amp; pointers, const-correctness, namespaces &amp; ADL, testable streams, <code>std::string_view</code> &amp; raw literals, encapsulation &amp; constructors, scoped enums, <code>std::optional</code>/<code>std::variant</code>/<code>std::any</code>/<code>std::tuple</code>, operator overloading &amp; <code>&lt;=&gt;</code> &amp; user-defined literals, RAII &amp; Rule of 0/5 &amp; move semantics, smart pointers, virtual dispatch &amp; RTTI, STL sequence &amp; associative containers &amp; <code>std::span</code>, lambdas &amp; <code>std::function</code>, <code>&lt;algorithm&gt;</code> &amp; <code>&lt;ranges&gt;</code>, templates &amp; variadic folds &amp; perfect forwarding, type traits &amp; C++20 Concepts, <code>constexpr</code>/<code>consteval</code>/<code>constinit</code>, exceptions &amp; <code>&lt;charconv&gt;</code>, <code>&lt;fstream&gt;</code>/<code>&lt;filesystem&gt;</code>/<code>&lt;random&gt;</code>/<code>&lt;chrono&gt;</code>, <code>std::thread</code>/<code>std::mutex</code>/<code>std::atomic</code>/<code>std::async</code>, C++20 coroutines, <code>std::source_location</code>, and ASan + UBSan.</p>
+    </details>
+  </section>
+
+</div>
+<script src="cpp-highlight.js"></script>
+<script src="line-numbers.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

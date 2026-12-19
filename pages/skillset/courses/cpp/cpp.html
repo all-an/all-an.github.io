@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C++ Courses</title>
+  <link rel="stylesheet" href="cpp.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <!-- header: title + subtitle, with links to bookmarks and back to the skillset page -->
+  <div class="header">
+    <div class="header-titles">
+      <h1>C++ Courses</h1>
+      <span class="subtitle">Hands-on courses built with modern C++, clang++, and lldb.</span>
+    </div>
+    <div class="header-links">
+      <a class="back" href="bookmarks/">🔖 Bookmarks</a>
+      <a class="back" href="../../skillset.html">← skillset</a>
+    </div>
+  </div>
+
+  <!-- search box + category/status filters + result count -->
+  <div class="controls">
+    <input type="text" id="search" placeholder="Search courses, categories, status..." />
+    <select id="catFilter">
+      <option value="">All categories</option>
+      <option value="fundamentals">Core Language</option>
+      <option value="oop">OOP &amp; RAII</option>
+      <option value="stl">STL &amp; Ranges</option>
+      <option value="templates">Templates &amp; Concepts</option>
+      <option value="concurrency">Concurrency &amp; Systems</option>
+    </select>
+    <select id="statusFilter">
+      <option value="">All statuses</option>
+      <option value="completed">Completed</option>
+      <option value="inprogress">In progress</option>
+      <option value="planned">Planned</option>
+    </select>
+    <span class="count" id="count"></span>
+  </div>
+
+  <!-- the list of C++ courses, filled in by cpp.js -->
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Course</th>
+          <th>Category</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="no-results" id="noResults" style="display:none;">No courses match.</div>
+
+</div>
+
+<script src="cpp-data.js"></script>
+<script src="cpp.js"></script>
+</body>
+</html>

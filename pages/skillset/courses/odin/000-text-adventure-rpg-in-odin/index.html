@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Text Adventure RPG in Odin — Odin Courses</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top-links">
+    <a class="back" href="../odin.html">← Odin Courses</a>
+    <a class="back" href="../bookmarks/">🔖 Bookmarks</a>
+  </div>
+
+  <h1>Text Adventure RPG in Odin</h1>
+  <div class="meta">
+    <span class="badge badge-cat">Core Language</span>
+    <span class="badge" id="statusBadge"></span>
+  </div>
+
+  <!-- lets the visitor override this course's status; saved to localStorage
+       so it persists and is picked up by the courses list -->
+  <div class="actions">
+    <button id="markDone">Mark done</button>
+    <button id="markPlanned">Mark planned</button>
+    <button id="markInProgress">Mark in progress</button>
+  </div>
+
+  <p class="desc">A complete, start-to-finish Odin language reference built as a multi-file package text adventure RPG. Compiled with <code>odin build . -debug -o:none</code> and debugged across files with <code>lldb</code> (macOS) and <code>gdb</code> (Linux) — covering every core Odin feature from multi-file packages, zero-initialization, <code>distinct</code> types, <code>defer</code>, slices, enumerated arrays, array programming, <code>bit_set</code>, tagged <code>union</code>s, <code>or_return</code>, the implicit <code>context</code> &amp; <code>Tracking_Allocator</code>, parametric polymorphism, <code>#soa</code>, RTTI, JSON I/O, threads, C FFI, and <code>odin test .</code>.</p>
+
+  <details class="explain toc">
+    <summary>Full 25-Step Odin Language Reference Index</summary>
+    <ol class="toc-list">
+      <li><a href="#step-1">1. Toolchain Setup: odin, LLDB (macOS) &amp; GDB (Linux)</a></li>
+      <li><a href="#step-2">2. Multi-File Packages &amp; Debug Builds (odin build .)</a></li>
+      <li><a href="#step-3">3. Debugging Across Files: LLDB (macOS) vs. GDB (Linux)</a></li>
+      <li><a href="#step-4">4. Declarations, Zero-Init, Constants, Basic Types &amp; Literals</a></li>
+      <li><a href="#step-5">5. Distinct Types, cast/transmute/auto_cast &amp; Bitwise Ops</a></li>
+      <li><a href="#step-6">6. Control Flow: if, when, switch, for, Labels &amp; defer</a></li>
+      <li><a href="#step-7">7. Procedures: Multi-Return, Named Args, proc Groups &amp; Calling Conventions</a></li>
+      <li><a href="#step-8">8. Structs, using Subtype Polymorphism, Layout &amp; Field Tags</a></li>
+      <li><a href="#step-9">9. Pointers (^T), Multi-Pointers ([^]T), Stack vs Heap &amp; new/free</a></li>
+      <li><a href="#step-10">10. Fixed/Enumerated Arrays, Slices, Dynamic Arrays &amp; Maps</a></li>
+      <li><a href="#step-11">11. Array Programming, Swizzling, Matrices &amp; #simd</a></li>
+      <li><a href="#step-12">12. Enums, bit_set, bit_field &amp; Tagged Unions</a></li>
+      <li><a href="#step-13">13. UTF-8 Strings, Runes, strings.Builder, cstring &amp; core:fmt</a></li>
+      <li><a href="#step-14">14. Error Handling: Value Errors, or_return, or_else &amp; or_break</a></li>
+      <li><a href="#step-15">15. Implicit context, Temp Allocator, Arenas &amp; Tracking_Allocator</a></li>
+      <li><a href="#step-16">16. Parametric Polymorphism ($T, $N) &amp; where Clauses</a></li>
+      <li><a href="#step-17">17. Data-Oriented Design: #soa (Struct of Arrays)</a></li>
+      <li><a href="#step-18">18. Runtime Type Information: typeid, any &amp; core:reflect</a></li>
+      <li><a href="#step-19">19. Procedure Pointers &amp; Zero-Alloc Dispatch Tables</a></li>
+      <li><a href="#step-20">20. File I/O (core:os, bufio) &amp; JSON Serialization</a></li>
+      <li><a href="#step-21">21. Standard Library: math/rand, time, slice, sort &amp; log</a></li>
+      <li><a href="#step-22">22. Concurrency: core:thread, sync.Mutex, Atomics &amp; Wait_Group</a></li>
+      <li><a href="#step-23">23. C Interop (foreign), Attributes (@) &amp; Compiler Directives (#)</a></li>
+      <li><a href="#step-24">24. Built-in Testing (@(test), odin test .), -vet &amp; Sanitizers</a></li>
+      <li><a href="#step-25">25. Ship It: Complete Multi-File Odin Adventure + LLDB/GDB Session</a></li>
+    </ol>
+  </details>
+
+  <!-- Step 1 -->
+  <section class="step" id="step-1">
+    <div class="step-head">
+      <h2>Step 1 — Verify Your Toolchain (odin, LLDB &amp; GDB)</h2>
+      <button class="bookmark-btn" data-step="step-1" data-title="Verify Your Toolchain (odin, LLDB & GDB)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin compiles directly to native machine code via LLVM and ships with a batteries-included standard library (<code>core:</code> and <code>vendor:</code>). Install Odin and your platform's native debugger:</p>
+    <pre><code># macOS (Homebrew + Apple Command Line Tools for lldb)
+xcode-select --install
+brew install odin
+
+# Linux (install gdb + clang/lld; download Odin release or build from source)
+sudo apt update &amp;&amp; sudo apt install -y gdb clang lld</code></pre>
+    <p>Verify the toolchain works:</p>
+    <pre><code>odin version
+lldb --version   # macOS
+gdb --version    # Linux</code></pre>
+    <details class="explain">
+      <summary>Essential odin CLI commands you will use every day</summary>
+      <p><code>odin build .</code> compiles the current package directory into an executable. <code>odin run .</code> compiles and runs immediately. <code>odin check .</code> type-checks without generating code (instant feedback). <code>odin test .</code> discovers and runs every <code>@(test)</code> procedure in the package with automatic memory-leak tracking enabled!</p>
+    </details>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step" id="step-2">
+    <div class="step-head">
+      <h2>Step 2 — Multi-File Packages &amp; Debug Builds (macOS &amp; Linux)</h2>
+      <button class="bookmark-btn" data-step="step-2" data-title="Multi-File Packages & Debug Builds (macOS & Linux)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Unlike C and C++, Odin has <strong>no header files</strong>, <strong>no <code>#include</code></strong>, and <strong>order-independent declarations</strong>. Every <code>.odin</code> file inside the same directory declaring the same <code>package</code> name is automatically compiled together as one package. Start with a folder called <code>my_app/</code> containing two files:</p>
+    <pre><code>my_app/
+├── main.odin
+└── math_utils.odin</code></pre>
+    <p><strong><code>main.odin</code></strong></p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+main :: proc() {
+    a := 10
+    b := 5
+    result := add_numbers(a, b)
+    fmt.println("Result:", result)
+}</code></pre>
+    <p><strong><code>math_utils.odin</code></strong></p>
+    <pre><code class="language-odin">package main
+
+add_numbers :: proc(x, y: int) -> int {
+    sum := x + y
+    return sum
+}</code></pre>
+    <p>From inside the <code>my_app/</code> folder, build the <strong>package directory</strong> (<code>.</code>) — not an individual <code>.odin</code> file. Odin treats all <code>.odin</code> files in the folder as one package and embeds DWARF debug symbols for all of them:</p>
+    <pre><code>odin build . -debug -o:none -out:my_app
+./my_app</code></pre>
+    <ul>
+      <li><code>-debug</code> generates DWARF debug symbols across every file in the package.</li>
+      <li><code>-o:none</code> disables optimizations so lines execute in exact order and local variables aren't optimized away.</li>
+      <li><code>-out:my_app</code> names the output executable.</li>
+    </ul>
+    <details class="explain">
+      <summary>Why you build "." instead of "main.odin"</summary>
+      <p>Passing a single file with <code>-file</code> tells Odin to ignore sibling <code>.odin</code> files in the folder, so <code>add_numbers</code> would be undefined. Building the directory (<code>odin build .</code>) compiles every file in <code>package main</code> together, lets files call each other's procedures without forward declarations, and keeps multi-file debugging seamless.</p>
+    </details>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step" id="step-3">
+    <div class="step-head">
+      <h2>Step 3 — Debugging Across Files: LLDB (macOS) vs. GDB (Linux)</h2>
+      <button class="bookmark-btn" data-step="step-3" data-title="Debugging Across Files: LLDB (macOS) vs. GDB (Linux)" title="Bookmark this step">☆</button>
+    </div>
+    <p>With <code>my_app</code> compiled using <code>-debug -o:none</code>, you can set breakpoints in any <code>.odin</code> file, step seamlessly from <code>main.odin</code> into <code>math_utils.odin</code>, and inspect live local variables.</p>
+
+    <h3>Option A: macOS (LLDB)</h3>
+    <p>Launch LLDB:</p>
+    <pre><code>lldb ./my_app</code></pre>
+    <p>Run these commands inside the <code>(lldb)</code> prompt:</p>
+    <pre><code>(lldb) b main.odin:8        # Break in main.odin
+(lldb) b math_utils.odin:4  # Break in math_utils.odin
+(lldb) b add_numbers        # Or break by procedure name across all files
+(lldb) run                  # Start the program
+(lldb) s                    # Step into add_numbers (jumps to math_utils.odin)
+(lldb) n                    # Step over the current line
+(lldb) fr v                 # Show all local variables
+(lldb) p sum                # Print a specific variable
+(lldb) fin                  # Step out back to main.odin
+(lldb) c                    # Continue to the end / next breakpoint
+(lldb) q                    # Quit LLDB</code></pre>
+
+    <h3>Option B: Linux (GDB)</h3>
+    <p>Launch GDB <em>(tip: add <code>-tui</code> for a split-screen source view, or press <code>Ctrl+X</code> then <code>A</code> inside GDB)</em>:</p>
+    <pre><code>gdb ./my_app</code></pre>
+    <p>Run these commands inside the <code>(gdb)</code> prompt:</p>
+    <pre><code>(gdb) b main.odin:8         # Break in main.odin
+(gdb) b math_utils.odin:4   # Break in math_utils.odin
+(gdb) b add_numbers         # Or break by procedure name (try main.add_numbers if needed)
+(gdb) run                   # Start the program
+(gdb) s                     # Step into add_numbers (jumps to math_utils.odin)
+(gdb) n                     # Step over the current line
+(gdb) info locals           # Show all local variables
+(gdb) p sum                 # Print a specific variable
+(gdb) finish                # Step out back to main.odin
+(gdb) c                     # Continue to the end / next breakpoint
+(gdb) q                     # Quit GDB</code></pre>
+
+    <h3>LLDB vs. GDB Quick Cheat Sheet</h3>
+    <div class="ref-table-wrap">
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Action</th>
+            <th>LLDB (macOS)</th>
+            <th>GDB (Linux)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Break at file &amp; line</td><td><code>b math_utils.odin:4</code></td><td><code>b math_utils.odin:4</code></td></tr>
+          <tr><td>Break at procedure</td><td><code>b add_numbers</code></td><td><code>b add_numbers</code></td></tr>
+          <tr><td>Start program</td><td><code>run</code> / <code>r</code></td><td><code>run</code> / <code>r</code></td></tr>
+          <tr><td>Step over</td><td><code>n</code></td><td><code>n</code></td></tr>
+          <tr><td>Step into</td><td><code>s</code></td><td><code>s</code></td></tr>
+          <tr><td>Step out</td><td><code>fin</code></td><td><code>finish</code></td></tr>
+          <tr><td>Show all locals</td><td><code>fr v</code></td><td><code>info locals</code></td></tr>
+          <tr><td>Print variable</td><td><code>p sum</code></td><td><code>p sum</code></td></tr>
+          <tr><td>Continue</td><td><code>c</code></td><td><code>c</code></td></tr>
+          <tr><td>Show call stack</td><td><code>bt</code></td><td><code>bt</code></td></tr>
+          <tr><td>Show source code</td><td><code>l</code></td><td><code>l</code></td></tr>
+          <tr><td>Quit</td><td><code>q</code></td><td><code>q</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="explain">
+      <summary>Why stepping across Odin files works out of the box</summary>
+      <p>Odin encodes the full source filename and line table for every <code>.odin</code> file in the package inside the DWARF metadata (stored in <code>my_app.dSYM</code> on macOS and directly inside the ELF binary on Linux). As we expand our text adventure across <code>types.odin</code>, <code>world.odin</code>, <code>game.odin</code>, <code>save.odin</code>, and <code>main.odin</code>, you can set breakpoints on any file or procedure using the exact commands above.</p>
+    </details>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="step" id="step-4">
+    <div class="step-head">
+      <h2>Step 4 — Declarations, Zero-Initialization, Constants, Basic Types &amp; Literals</h2>
+      <button class="bookmark-btn" data-step="step-4" data-title="Declarations, Zero-Initialization, Constants, Basic Types & Literals" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin uses a clean Pascal/Go-inspired declaration grammar: <code>name: Type = value</code>, <code>name := value</code> (type inferred), and <code>NAME :: value</code> (compile-time constant). Crucially, <strong>every variable in Odin is zero-initialized by default</strong> — uninitialized stack garbage cannot happen unless you explicitly opt in with <code>---</code>:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+// Untyped compile-time constants adapt to any compatible numeric type!
+MAX_HEALTH    :: 100
+CRIT_MULT     :: 1.5
+STARTING_GOLD :: 1_000        // underscores allowed in any numeric literal
+FLAG_MASK     :: 0b0000_1111  // binary; also 0x hex and 0o octal
+WORLD_SEED    :: 0xCAFE_BABE
+
+demo_types :: proc() {
+    hp: int                   // guaranteed 0 (zero-initialized!)
+    hp = MAX_HEALTH
+    shield := 25              // inferred as int
+    ratio: f64 = CRIT_MULT    // untyped float constant converts cleanly to f64
+    is_alive := true
+    glyph: rune = '⚔'         // 32-bit Unicode code point
+    _ = glyph                 // blank identifier explicitly discards an unused value
+
+    // Opt-in uninitialized buffer for hot paths (only when immediately overwritten)
+    scratch: [256]u8 = ---
+    scratch[0] = 0
+
+    // Endian-specific &amp; math types built right into the language!
+    net_port: u16be = 8080
+    wave: complex64 = 1 + 2i
+    rot: quaternion128 = 1 + 0i + 0j + 0k
+
+    fmt.println(hp, shield, ratio, is_alive, net_port, wave, rot, size_of(int))
+}</code></pre>
+    <details class="explain">
+      <summary>All built-in Odin types at a glance</summary>
+      <p><strong>Booleans:</strong> <code>bool</code>, plus sized <code>b8</code>, <code>b16</code>, <code>b32</code>, <code>b64</code> (handy for C structs &amp; GPU uniforms). <strong>Integers:</strong> platform-sized <code>int</code>/<code>uint</code>/<code>uintptr</code>, exact-width <code>i8</code>..<code>i128</code>, <code>u8</code> (<code>byte</code>)..<code>u128</code>, and explicit-endian <code>i16le</code>/<code>i32be</code>/<code>u64be</code> (auto byte-swapped for binary file formats &amp; networking!). <strong>Floats &amp; Math:</strong> <code>f16</code>, <code>f32</code>, <code>f64</code> (plus <code>le</code>/<code>be</code>), <code>complex32</code>/<code>64</code>/<code>128</code>, <code>quaternion64</code>/<code>128</code>/<code>256</code>. <strong>Text &amp; Meta:</strong> <code>rune</code>, <code>string</code>, <code>cstring</code>, <code>rawptr</code>, <code>typeid</code>, <code>any</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 5 -->
+  <section class="step" id="step-5">
+    <div class="step-head">
+      <h2>Step 5 — Distinct Types, Type Conversions (cast / transmute) &amp; Bitwise Ops</h2>
+      <button class="bookmark-btn" data-step="step-5" data-title="Distinct Types, Type Conversions (cast / transmute) & Bitwise Ops" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin forbids implicit numeric conversions between different types — you can never silently mix signed and unsigned integers or narrow a <code>f64</code> into an <code>i32</code>. Even better, the <code>distinct</code> keyword creates a <strong>zero-overhead strong type</strong> so you cannot accidentally add <code>Gold</code> to <code>Hit_Points</code>:</p>
+    <pre><code class="language-odin">package main
+
+// Distinct types share int's exact memory layout but are incompatible types!
+Hit_Points :: distinct int
+Gold       :: distinct int
+
+demo_distinct_and_casts :: proc() {
+    hp:   Hit_Points = 100
+    gold: Gold       = 25
+    // hp += gold  // COMPILE ERROR: cannot add Gold to Hit_Points!
+    hp -= 10       // untyped integer literals still work seamlessly
+
+    // Explicit conversions:
+    as_float := f64(hp)                 // type-call syntax
+    truncated := cast(int)as_float      // cast(T) syntax (identical to int(as_float))
+    bits := transmute(u32)f32(1.5)      // bit-for-bit reinterpretation (sizes MUST match!)
+
+    // Bitwise operators: &amp; (AND), | (OR), ~ (XOR and unary NOT!), &amp;~ (AND-NOT / bit-clear!)
+    mask: u8 = 0b0000_0101
+    mask |= 0b0000_0010                 // set bit 1
+    mask &amp;~= 0b0000_0001                // clear bit 0 cleanly with &amp;~
+    mask ~= 0b0000_0100                 // toggle bit 2 with XOR (~)
+    _ = truncated; _ = bits; _ = gold
+}</code></pre>
+    <details class="explain">
+      <summary>cast vs transmute vs auto_cast (and why ~ is XOR in Odin)</summary>
+      <p><code>cast(T)x</code> (or <code>T(x)</code>) converts a value numerically; <code>transmute(T)x</code> reinterprets raw bits directly and refuses to compile unless <code>size_of(T) == size_of(x)</code>; <code>auto_cast x</code> infers the target type from context (useful for C FFI wrappers, but prefer explicit casts in regular code). Notice also that Odin uses <code>^</code> exclusively for pointers, so <code>~</code> serves as both unary bitwise NOT (<code>~x</code>) and binary bitwise XOR (<code>a ~ b</code>), and <code>&amp;~</code> is a dedicated bit-clear operator!</p>
+    </details>
+  </section>
+
+  <!-- Step 6 -->
+  <section class="step" id="step-6">
+    <div class="step-head">
+      <h2>Step 6 — Control Flow: if, when, switch, for, Labels &amp; defer</h2>
+      <button class="bookmark-btn" data-step="step-6" data-title="Control Flow: if, when, switch, for, Labels & defer" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin unifies all loops into a single <code>for</code> keyword, replaces C preprocessor <code>#ifdef</code> with compile-time <code>when</code>, eliminates accidental <code>switch</code> fallthrough bugs, and provides <strong><code>defer</code></strong> to schedule cleanup right next to resource acquisition:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+demo_control_flow :: proc() {
+    // 1. defer runs in LIFO order when the enclosing scope exits (even on early return!)
+    fmt.println("entering cavern")
+    defer fmt.println("exiting cavern (runs last!)")
+
+    // 2. Compile-time when (unselected branch is NOT compiled — replaces #ifdef)
+    when ODIN_OS == .Darwin {
+        platform := "macOS (LLDB)"
+    } else when ODIN_OS == .Linux {
+        platform := "Linux (GDB)"
+    } else {
+        platform := "Other"
+    }
+
+    // 3. if with init-statement
+    if len(platform) > 0 {
+        fmt.println("Running on:", platform)
+    }
+
+    // 4. switch: NO implicit fallthrough, supports ranges and multiple values per case
+    roll := 18
+    switch roll {
+    case 1:
+        fmt.println("Critical miss!")
+    case 2 ..= 10:
+        fmt.println("Glancing blow.")
+    case 11 ..< 20:
+        fmt.println("Solid hit!")
+    case 20:
+        fmt.println("Critical hit!")
+    }
+
+    // 5. All loops use 'for': range, reverse, by-reference (&amp;val), while-style, labeled break
+    exits := [?]string{"north", "south", "east"}
+    for dir, idx in exits {
+        fmt.printf("%d) %s\n", idx + 1, dir)
+    }
+    #reverse for dir in exits {
+        fmt.println("Reverse:", dir)
+    }
+
+    outer: for y in 0 ..< 3 {
+        for x in 0 ..< 3 {
+            if x == 1 &amp;&amp; y == 1 do break outer // single-statement 'do' form
+        }
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>defer rules &amp; why switch has no implicit fallthrough</summary>
+      <p>Unlike Go (where <code>defer</code> runs at <em>function</em> exit), Odin's <code>defer</code> runs at the end of its <strong>enclosing lexical block</strong> (<code>{ ... }</code>, <code>if</code>, <code>for</code> loop iteration), which makes per-iteration cleanup inside loops effortless and leak-free! Also note that Odin's <code>switch</code> breaks automatically after every <code>case</code>; write explicit <code>fallthrough</code> only when you truly want to continue into the next case, and prefix enum switches with <code>#partial switch</code> if you intentionally handle only a subset of enum values.</p>
+    </details>
+  </section>
+
+  <!-- Step 7 -->
+  <section class="step" id="step-7">
+    <div class="step-head">
+      <h2>Step 7 — Procedures: Multiple Returns, Named Args, proc Groups &amp; Calling Conventions</h2>
+      <button class="bookmark-btn" data-step="step-7" data-title="Procedures: Multiple Returns, Named Args, proc Groups & Calling Conventions" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin calls functions <strong>procedures</strong> (<code>proc</code>). Procedures support multiple return values, named return values, default parameter values, named arguments at call sites, variadic parameters (<code>..T</code>), and explicit <strong>procedure groups</strong> for overloading:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+// Multiple named return values + default parameter + #optional_ok
+parse_slot :: proc(index: int, max_slots := 8) -> (clamped: int, ok: bool) #optional_ok {
+    if index &lt; 0 || index >= max_slots {
+        return 0, false
+    }
+    return index, true
+}
+
+// Variadic parameters (passed as an ordinary slice []int inside the procedure!)
+sum_loot :: proc(coins: ..int) -> int {
+    total := 0
+    for c in coins do total += c
+    return total
+}
+
+// Explicit procedure overloading via proc group (no hidden overload resolution surprises!)
+describe_int :: proc(n: int) { fmt.println("Number:", n) }
+describe_str :: proc(s: string) { fmt.println("Text:", s) }
+describe     :: proc{describe_int, describe_str}
+
+demo_procs :: proc() {
+    // Named arguments can be passed in any order for clarity
+    slot, ok := parse_slot(max_slots = 4, index = 2)
+    // Because of #optional_ok, callers can also omit the second return value:
+    quick := parse_slot(1)
+    fmt.println(slot, ok, quick, sum_loot(5, 10, 25))
+    describe(42)
+    describe("torch")
+}</code></pre>
+    <details class="explain">
+      <summary>Immutable parameters &amp; Calling Conventions ("odin", "c", "contextless")</summary>
+      <p>In Odin, procedure parameters are <strong>immutable by default</strong> — the compiler even chooses automatically whether to pass large structs by value or hidden const-pointer for optimal ABI speed! To mutate a caller's struct, pass a pointer <code>p: ^Player</code>. Odin's default calling convention (<code>"odin"</code>) passes the implicit <code>context</code> pointer; use <code>proc "contextless"</code> for ultra-lean helpers or <code>proc "c"</code> when exporting callbacks to C libraries.</p>
+    </details>
+  </section>
+
+  <!-- Step 8 -->
+  <section class="step" id="step-8">
+    <div class="step-head">
+      <h2>Step 8 — Structs, using Subtype Polymorphism, Layout &amp; Field Tags</h2>
+      <button class="bookmark-btn" data-step="step-8" data-title="Structs, using Subtype Polymorphism, Layout & Field Tags" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin has no classes or methods tied to types — data lives in plain <code>struct</code>s and behavior lives in procedures. Composition via <strong><code>using</code></strong> gives you ergonomic subtype polymorphism (promoting an embedded struct's fields directly onto the parent!), and struct tags carry metadata for JSON/reflection:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+Entity :: struct {
+    id:   u32,
+    name: string `json:"name"`, // struct field tag inspected by core:encoding/json
+}
+
+// Composition + subtype polymorphism via 'using': Hero IS-A Entity for field &amp; pointer access!
+Hero :: struct {
+    using base: Entity,
+    health:     Hit_Points,
+    gold:       Gold,
+}
+
+// Low-level memory layout control: #packed removes padding, #raw_union overlaps fields
+Packed_Header :: struct #packed {
+    magic:   u16,
+    version: u8,
+    flags:   u8,
+}
+
+print_entity_name :: proc(e: ^Entity) {
+    fmt.println("Entity:", e.name)
+}
+
+demo_structs :: proc() {
+    hero := Hero{
+        base   = Entity{id = 1, name = "Aria"},
+        health = 100,
+        gold   = 15,
+    }
+    hero.name = "Aria the Bold"   // promoted directly from hero.base.name!
+    print_entity_name(&amp;hero)      // ^Hero implicitly converts to ^Entity via 'using'!
+    fmt.println("Header bytes:", size_of(Packed_Header), "gold offset:", offset_of(Hero, gold))
+}</code></pre>
+    <details class="explain">
+      <summary>Why Odin chooses structs + procedures over OOP classes</summary>
+      <p>Keeping data (<code>struct</code>) separate from behavior (<code>proc</code>) eliminates hidden <code>this</code> pointers, fragile deep inheritance trees, and vtable indirection by default. Whenever you genuinely want runtime dispatch, you choose the exact tool explicitly: a tagged <code>union</code> (Step 12), an enumerated procedure table (Step 19), or a struct holding procedure pointers (just like Odin's own <code>mem.Allocator</code>!).</p>
+    </details>
+  </section>
+
+  <!-- Step 9 -->
+  <section class="step" id="step-9">
+    <div class="step-head">
+      <h2>Step 9 — Pointers (^T), Multi-Pointers ([^]T), Stack vs Heap &amp; new/free</h2>
+      <button class="bookmark-btn" data-step="step-9" data-title="Pointers (^T), Multi-Pointers ([^]T), Stack vs Heap & new/free" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin makes pointers crystal-clear by splitting single-object pointers (<code>^T</code>) from C-style array pointers (<code>[^]T</code>). Dereferencing uses postfix <code>p^</code>, and field access through a pointer automatically dereferences (<code>p.health</code> — no <code>-&gt;</code> operator needed!):</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+heal_hero :: proc(h: ^Hero, amount: Hit_Points) {
+    if h == nil do return
+    h.health += amount // auto-dereferences ^Hero (no -&gt; needed!)
+}
+
+demo_pointers :: proc() {
+    // 1. Stack value + single-item pointer ^Hero
+    aria := Hero{base = Entity{id = 1, name = "Aria"}, health = 80}
+    heal_hero(&amp;aria, 20)
+
+    // 2. Heap allocation with new(T) and deterministic cleanup via defer free()
+    companion := new(Hero)
+    defer free(companion)
+    companion.name = "Pip"
+    companion.health = 50
+
+    // 3. Multi-pointer [^]T supports pointer indexing/arithmetic (for C interop/buffers)
+    nums := [3]int{10, 20, 30}
+    mp: [^]int = raw_data(nums[:])
+    slice_again := mp[:3] // slice a multi-pointer back into a bounds-checked []int!
+
+    fmt.println(aria.health, companion.name, slice_again)
+}</code></pre>
+    <details class="explain">
+      <summary>Why ^T forbids pointer arithmetic</summary>
+      <p>In C/C++, <code>int*</code> is ambiguous: is it one <code>int</code>, an array of <code>int</code>s, or nullable? Odin separates them cleanly: <code>^T</code> points to a single object (no <code>p + 1</code>), <code>[]T</code> is a bounds-checked slice (pointer + length — your default 99% of the time), and <code>[^]T</code> is an explicit multi-pointer when interfacing with C APIs that hand you a raw buffer without a length.</p>
+    </details>
+  </section>
+
+  <!-- Step 10 -->
+  <section class="step" id="step-10">
+    <div class="step-head">
+      <h2>Step 10 — Fixed &amp; Enumerated Arrays, Slices, Dynamic Arrays &amp; Maps</h2>
+      <button class="bookmark-btn" data-step="step-10" data-title="Fixed & Enumerated Arrays, Slices, Dynamic Arrays & Maps" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin builds its four core container types directly into the language grammar with bounds checking enabled by default: fixed arrays (<code>[N]T</code>), <strong>enumerated arrays</strong> (<code>[My_Enum]T</code> — indexed directly by an enum!), slices (<code>[]T</code>), dynamic arrays (<code>[dynamic]T</code>), and hash maps (<code>map[K]V</code>):</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+Direction :: enum u8 { North, South, East, West }
+
+// Enumerated array: compiler guarantees an entry for every Direction (or use #partial)!
+@(rodata)
+DIRECTION_NAMES := [Direction]string{
+    .North = "north",
+    .South = "south",
+    .East  = "east",
+    .West  = "west",
+}
+
+demo_containers :: proc() {
+    // 1. Fixed array (value type on stack) &amp; zero-copy slice view []int
+    scores := [4]int{10, 20, 30, 40}
+    middle := scores[1:3] // slice []int pointing to {20, 30}
+
+    // 2. Dynamic array: grows on heap via context.allocator — always pair with defer delete!
+    bag := make([dynamic]string, 0, 8)
+    defer delete(bag)
+    append(&amp;bag, "torch", "rope", "ruby")
+    ordered_remove(&amp;bag, 1) // removes "rope", preserving order (or unordered_remove for O(1))
+
+    // 3. Built-in hash map + zero-byte set idiom (map[string]struct{})
+    exits := make(map[Direction]string)
+    defer delete(exits)
+    exits[.North] = "tunnel"
+
+    visited := make(map[string]struct{})
+    defer delete(visited)
+    visited["cave_mouth"] = {}
+
+    if dest, ok := exits[.North]; ok {
+        fmt.println("North leads to:", dest, "visited?", "cave_mouth" in visited, middle, bag)
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>Why #partial on enumerated arrays &amp; @(rodata) for lookup tables</summary>
+      <p>When initializing an enumerated array like <code>exits := [Direction]string #partial { .North = "tunnel" }</code>, Odin requires <code>#partial</code> whenever you omit enum keys so adding a new enum variant later will never silently leave lookup tables incomplete! And remember: compile-time constants (<code>::</code>) cannot be indexed by a runtime variable, so mark static lookup tables as <code>@(rodata) NAME := [Enum]T{...}</code> to place them in read-only memory while allowing O(1) runtime indexing.</p>
+    </details>
+  </section>
+
+  <!-- Step 11 -->
+  <section class="step" id="step-11">
+    <div class="step-head">
+      <h2>Step 11 — Array Programming, Swizzling, Matrices &amp; #simd</h2>
+      <button class="bookmark-btn" data-step="step-11" data-title="Array Programming, Swizzling, Matrices & #simd" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin was designed for games, graphics, and high-performance systems: fixed numeric arrays automatically support <strong>element-wise math</strong> and GLSL-style <strong>swizzling</strong> (<code>.xy</code>, <code>.rgb</code>, <code>.zyx</code>), alongside native <code>matrix[R, C]T</code> types and portable <code>#simd[N]T</code> vectors — no operator overloading required:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:simd"
+
+Vec2 :: [2]f32
+Vec3 :: [3]f32
+
+demo_math_and_simd :: proc() {
+    // 1. Element-wise array programming &amp; swizzling built right into [N]f32!
+    pos  := Vec3{1, 2, 3}
+    vel  := Vec3{0.5, 0, -1}
+    next := pos + vel * 2.0        // {2, 2, 1}
+    flat: Vec2 = next.xz           // swizzle x and z into a 2D coordinate!
+    reordered := next.zyx          // reverse components in one expression
+
+    // 2. Native matrix multiplication (column-major by default, or #row_major)
+    scale := matrix[2, 2]f32{
+        2, 0,
+        0, 3,
+    }
+    scaled := scale * flat
+
+    // 3. Portable SIMD vector operations (compiled straight to SSE/AVX/NEON instructions!)
+    a := #simd[4]f32{1, 2, 3, 4}
+    b := #simd[4]f32{10, 20, 30, 40}
+    sum := simd.add(a, b)
+
+    fmt.println(reordered, scaled, sum)
+}</code></pre>
+    <details class="explain">
+      <summary>Why Odin omits user operator overloading</summary>
+      <p>Odin intentionally leaves out C++-style user operator overloading so <code>a + b</code> never hides secret allocations or function calls — while giving you native array math, swizzling, complex numbers, quaternions, matrices, and <code>#simd</code> right out of the box for every legitimate mathematical use case.</p>
+    </details>
+  </section>
+
+  <!-- Step 12 -->
+  <section class="step" id="step-12">
+    <div class="step-head">
+      <h2>Step 12 — Enums, bit_set, bit_field &amp; Tagged Unions</h2>
+      <button class="bookmark-btn" data-step="step-12" data-title="Enums, bit_set, bit_field & Tagged Unions" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin elevates enums, bitflags, bit-packed structs, and sum types into first-class language primitives. <code>bit_set</code> replaces error-prone manual bit-shifting with set math (<code>+</code>, <code>-</code>, <code>in</code>, <code>not_in</code>), and <strong>tagged <code>union</code></strong> gives you exhaustive, stack-allocated pattern matching:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+Status_Flag :: enum u8 { Torch_Lit, Poisoned, Blessed }
+Status_Flags :: bit_set[Status_Flag; u8] // exact 1-byte type-safe bitmask!
+
+// Exact bit-packed struct layout (great for network packets / compact tiles)
+Tile_Bits :: bit_field u16 {
+    room_id: u8   | 8,
+    visited: bool | 1,
+    locked:  bool | 1,
+    light:   u8   | 6,
+}
+
+// Tagged union (nil is a valid empty state unless marked #no_nil!)
+Gold_Pile  :: struct { coins: Gold }
+Loot_Item  :: struct { name: string }
+Spike_Trap :: struct { damage: Hit_Points }
+Encounter  :: union { Gold_Pile, Loot_Item, Spike_Trap }
+
+describe_encounter :: proc(enc: Encounter) {
+    switch e in enc {
+    case Gold_Pile:  fmt.printf("Found %d gold!\n", int(e.coins))
+    case Loot_Item:  fmt.printf("Spotted a %s.\n", e.name)
+    case Spike_Trap: fmt.printf("Trap deals %d damage!\n", int(e.damage))
+    case nil:        fmt.println("The room is quiet.")
+    }
+}
+
+demo_enums_and_unions :: proc() {
+    flags: Status_Flags = {.Torch_Lit}
+    flags += {.Blessed}                    // set union (add flag)
+    flags -= {.Poisoned}                   // set difference (clear flag)
+    if .Torch_Lit in flags {               // clean membership check!
+        fmt.println("Active flags:", card(flags))
+    }
+    describe_encounter(Gold_Pile{coins = 10})
+}</code></pre>
+    <details class="explain">
+      <summary>Implicit enum selectors (.North) &amp; #no_nil / #shared_nil unions</summary>
+      <p>Whenever Odin knows the expected enum type from context, you can write <code>.North</code> instead of <code>Direction.North</code> — making switches, sets, and compound literals super crisp. By default, a tagged <code>union</code> includes <code>nil</code> as its zero value (matching Odin's zero-initialization rule); add <code>#no_nil</code> if the union must always hold one of its variants (the first variant becomes its zero value).</p>
+    </details>
+  </section>
+
+  <!-- Step 13 -->
+  <section class="step" id="step-13">
+    <div class="step-head">
+      <h2>Step 13 — UTF-8 Strings, Runes, strings.Builder, cstring &amp; core:fmt</h2>
+      <button class="bookmark-btn" data-step="step-13" data-title="UTF-8 Strings, Runes, strings.Builder, cstring & core:fmt" title="Bookmark this step">☆</button>
+    </div>
+    <p>An Odin <code>string</code> is an immutable UTF-8 <code>(pointer, length)</code> slice — never null-terminated, so slicing <code>s[a:b]</code> is always O(1) with zero allocation! Use <code>strings.Builder</code> to assemble dynamic output, <code>cstring</code> only when calling C libraries, and <code>fmt.tprintf</code> for effortless temporary formatting:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:strings"
+
+// Raw string literal (`...`): multi-line, no escaping needed!
+BANNER :: `
+  _____________________________
+ /   CAVERN OF ECHOES (Odin)   \
+ \_____________________________/
+`
+
+split_command :: proc(line: string, allocator := context.temp_allocator) -> (verb, noun: string) {
+    trimmed := strings.trim_space(line)
+    if idx := strings.index_byte(trimmed, ' '); idx &gt;= 0 {
+        verb = strings.to_lower(trimmed[:idx], allocator)
+        noun = strings.to_lower(strings.trim_space(trimmed[idx + 1:]), allocator)
+        return
+    }
+    verb = strings.to_lower(trimmed, allocator)
+    return verb, ""
+}
+
+demo_strings :: proc() {
+    // Iterating a string yields UTF-8 runes (code points), NOT raw bytes!
+    for r, byte_offset in "Café ⚔" {
+        fmt.printf("%d:%r ", byte_offset, r)
+    }
+    fmt.println()
+
+    // strings.Builder grows like a dynamic array of bytes
+    sb := strings.builder_make()
+    defer strings.builder_destroy(&amp;sb)
+    fmt.sbprintf(&amp;sb, "Hero: %s (%d HP)", "Aria", 100)
+    fmt.println(strings.to_string(sb))
+}</code></pre>
+    <details class="explain">
+      <summary>fmt.aprintf vs fmt.tprintf vs fmt.bprintf</summary>
+      <p><code>core:fmt</code> gives you complete control over string allocation: <code>fmt.aprintf(...)</code> allocates with <code>context.allocator</code> (you own it and must <code>delete</code> it); <code>fmt.tprintf(...)</code> allocates with <code>context.temp_allocator</code> (freed automatically at the next <code>free_all(context.temp_allocator)</code>!); <code>fmt.bprintf(buf[:], ...)</code> writes into a fixed stack buffer with <strong>zero heap allocation</strong>; and <code>fmt.sbprintf(&amp;sb, ...)</code> appends straight into a <code>strings.Builder</code>.</p>
+    </details>
+  </section>
+
+  <!-- Step 14 -->
+  <section class="step" id="step-14">
+    <div class="step-head">
+      <h2>Step 14 — Error Handling: Value Errors, or_return, or_else &amp; or_break</h2>
+      <button class="bookmark-btn" data-step="step-14" data-title="Error Handling: Value Errors, or_return, or_else & or_break" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin has <strong>no exceptions</strong> — errors are ordinary return values (typically an <code>enum</code>, <code>union</code>, or trailing <code>ok: bool</code>). To eliminate repetitive <code>if err != nil { return err }</code> boilerplate, Odin provides four surgical control-flow operators: <strong><code>or_return</code></strong>, <strong><code>or_else</code></strong>, <strong><code>or_break</code></strong>, and <strong><code>or_continue</code></strong>:</p>
+    <pre><code class="language-odin">package main
+
+import "core:strconv"
+
+Parse_Error :: enum { None, Empty, Invalid_Number }
+
+parse_positive :: proc(s: string) -> (val: int, err: Parse_Error) {
+    if len(s) == 0 do return 0, .Empty
+    n, ok := strconv.parse_int(s)
+    if !ok || n &lt;= 0 do return 0, .Invalid_Number
+    return n, .None
+}
+
+// or_return automatically propagates a non-zero error (or false ok) to the caller!
+parse_damage_range :: proc(lo_str, hi_str: string) -> (lo, hi: int, err: Parse_Error) {
+    lo = parse_positive(lo_str) or_return
+    hi = parse_positive(hi_str) or_return
+    return lo, hi, .None
+}
+
+demo_error_ops :: proc() {
+    // or_else supplies a fallback value when the trailing bool/error fails!
+    sides := strconv.parse_int("invalid") or_else 20
+    _ = sides
+
+    // or_continue / or_break work cleanly inside loops:
+    inputs := [?]string{"10", "bad", "30"}
+    sum := 0
+    for s in inputs {
+        n := strconv.parse_int(s) or_continue
+        sum += n
+    }
+}</code></pre>
+    <details class="explain">
+      <summary>How or_return works with zero hidden control flow</summary>
+      <p>Unlike C++ exceptions (which invisibly unwind across call frames), <code>or_return</code> is purely local: it checks the last return value of the call — if it is a non-nil error (or <code>false</code> for a <code>bool</code>), it assigns that error to the current procedure's last return value, runs all active <code>defer</code> statements, and returns immediately. Every possible exit point stays visible right in the source code.</p>
+    </details>
+  </section>
+
+  <!-- Step 15 -->
+  <section class="step" id="step-15">
+    <div class="step-head">
+      <h2>Step 15 — The Implicit context System, Temp Allocator, Arenas &amp; Tracking_Allocator</h2>
+      <button class="bookmark-btn" data-step="step-15" data-title="The Implicit context System, Temp Allocator, Arenas & Tracking_Allocator" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin's signature systems feature is the <strong>implicit <code>context</code></strong> struct automatically passed into every Odin procedure. It holds <code>context.allocator</code>, <code>context.temp_allocator</code>, <code>context.logger</code>, and <code>context.user_ptr</code> — letting you swap in custom arenas, reset per-frame scratch memory in O(1), or wrap your entire program in <strong><code>mem.Tracking_Allocator</code></strong> to catch every single memory leak and bad free:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:mem"
+
+demo_allocators :: proc() {
+    // 1. Wrap context.allocator in Odin's built-in Tracking_Allocator!
+    track: mem.Tracking_Allocator
+    mem.tracking_allocator_init(&amp;track, context.allocator)
+    context.allocator = mem.tracking_allocator(&amp;track)
+    defer {
+        for _, leak in track.allocation_map {
+            fmt.eprintf("LEAK: %v bytes @ %v\n", leak.size, leak.location)
+        }
+        for bad in track.bad_free_array {
+            fmt.eprintf("BAD FREE @ %v\n", bad.location)
+        }
+        mem.tracking_allocator_destroy(&amp;track)
+    }
+
+    // 2. Stack-backed Fixed Arena: ultra-fast bump allocation, zero heap syscalls!
+    arena_buf: [4096]byte
+    arena: mem.Arena
+    mem.arena_init(&amp;arena, arena_buf[:])
+    arena_alloc := mem.arena_allocator(&amp;arena)
+
+    // Any procedure called inside this scope uses our arena automatically!
+    {
+        context.allocator = arena_alloc
+        temp_items := make([dynamic]int, 0, 16)
+        append(&amp;temp_items, 1, 2, 3)
+        // No individual free needed — resetting or dropping the arena reclaims everything!
+    }
+
+    // 3. Per-turn scratch memory via context.temp_allocator:
+    msg := fmt.tprintf("Turn scratch: %d", 42)
+    fmt.println(msg)
+    free_all(context.temp_allocator) // reclaims ALL temp allocations in O(1)!
+}</code></pre>
+    <details class="explain">
+      <summary>Why context.temp_allocator transforms how you write games &amp; CLI tools</summary>
+      <p>In C and C++, short-lived strings (like a formatted status line or split command tokens) force you to choose between awkward fixed buffers or constant <code>malloc</code>/<code>free</code> churn. In Odin, any turn-scoped string allocates from <code>context.temp_allocator</code> (a ring/arena allocator) and one single line at the top of the game loop — <code>free_all(context.temp_allocator)</code> — resets the entire arena pointer back to zero in a few nanoseconds.</p>
+    </details>
+  </section>
+
+  <!-- Step 16 -->
+  <section class="step" id="step-16">
+    <div class="step-head">
+      <h2>Step 16 — Parametric Polymorphism (Generics with $T, $N) &amp; where Clauses</h2>
+      <button class="bookmark-btn" data-step="step-16" data-title="Parametric Polymorphism (Generics with $T, $N) & where Clauses" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin's generics (called <strong>parametric polymorphism</strong>) use a leading <code>$</code> to mark compile-time deduced type or value parameters — no verbose <code>template &lt;typename T&gt;</code> syntax — paired with <code>where</code> clauses and <code>base:intrinsics</code> for compile-time constraints:</p>
+    <pre><code class="language-odin">package main
+
+import "base:intrinsics"
+import "core:fmt"
+
+// 1. Polymorphic struct: $K and $V are compile-time typeid parameters
+Registry :: struct($K, $V: typeid) {
+    entries: map[K]V,
+}
+
+registry_put :: proc(r: ^Registry($K, $V), key: K, val: V) {
+    r.entries[key] = val
+}
+
+registry_get :: proc(r: ^Registry($K, $V), key: K) -> (val: V, ok: bool) #optional_ok {
+    return r.entries[key]
+}
+
+// 2. Constrained polymorphic procedure using 'where' + type specialization ($T)
+sum_slice :: proc(items: []$T) -> T where intrinsics.type_is_numeric(T) {
+    total: T
+    for x in items do total += x
+    return total
+}
+
+// 3. Compile-time constant value parameter ($N)
+make_zero_grid :: proc($N: int) -> [N][N]int {
+    return {}
+}
+
+demo_generics :: proc() {
+    lore: Registry(string, string)
+    defer delete(lore.entries)
+    registry_put(&amp;lore, "torch", "Keeps cavern shadows away.")
+
+    nums := [?]int{3, 7, 10}
+    grid := make_zero_grid(3)
+    fmt.println(registry_get(&amp;lore, "torch"), sum_slice(nums[:]), len(grid))
+}</code></pre>
+    <details class="explain">
+      <summary>Monomorphization &amp; Type Specialization ($S/[]$E)</summary>
+      <p>Just like C++ templates and Rust generics, Odin monomorphizes each concrete instantiation at compile time for zero runtime overhead. You can also destructure compound types in signatures, e.g. <code>proc(arr: $S/[]$E)</code> binds both the slice type <code>S</code> and its element type <code>E</code> at once.</p>
+    </details>
+  </section>
+
+  <!-- Step 17 -->
+  <section class="step" id="step-17">
+    <div class="step-head">
+      <h2>Step 17 — Data-Oriented Design: #soa (Struct of Arrays)</h2>
+      <button class="bookmark-btn" data-step="step-17" data-title="Data-Oriented Design: #soa (Struct of Arrays)" title="Bookmark this step">☆</button>
+    </div>
+    <p>One of Odin's most famous features for games and engines is built-in <strong><code>#soa</code> (Struct of Arrays)</strong>. Normally, a <code>[dynamic]Item</code> lays out <code>[name, weight, value, name, weight, value, ...]</code> in memory (AoS). Adding a single <code>#soa</code> prefix transforms it into parallel contiguous arrays — one for all <code>name</code>s, one for all <code>weight</code>s, one for all <code>value</code>s — maximizing CPU cache utilization with zero boilerplate:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+
+Item :: struct {
+    name:   string,
+    weight: int,
+    value:  Gold,
+}
+
+demo_soa :: proc() {
+    // #soa[dynamic]Item stores names[], weights[], and values[] in separate contiguous arrays!
+    inventory: #soa[dynamic]Item
+    defer delete_soa(inventory)
+
+    append_soa(&amp;inventory, Item{name = "torch", weight = 1, value = 5})
+    append_soa(&amp;inventory, Item{name = "ruby",  weight = 1, value = 50})
+
+    // Access elements naturally like a normal array:
+    fmt.println("First item:", inventory[0].name)
+
+    // Or iterate tightly over JUST the contiguous values array (100% cache-line dense!):
+    total: Gold = 0
+    for i in 0 ..< len(inventory) {
+        total += inventory[i].value
+    }
+    fmt.println("Total value:", total)
+}</code></pre>
+    <details class="explain">
+      <summary>When #soa shines in real game engines &amp; simulations</summary>
+      <p>In a hot physics or AI loop updating 100,000 entities' positions, AoS drags unused strings, meshes, and names into the CPU's L1 cache on every iteration. With <code>#soa[dynamic]Entity</code> (or fixed <code>#soa[N]Entity</code> / slice <code>#soa[]Entity</code>), looping over positions touches only tightly packed <code>position</code> bytes — often delivering 3×–10× speedups without rewriting your struct definitions.</p>
+    </details>
+  </section>
+
+  <!-- Step 18 -->
+  <section class="step" id="step-18">
+    <div class="step-head">
+      <h2>Step 18 — Runtime Type Information: typeid, any &amp; core:reflect</h2>
+      <button class="bookmark-btn" data-step="step-18" data-title="Runtime Type Information: typeid, any & core:reflect" title="Bookmark this step">☆</button>
+    </div>
+    <p>Every Odin type has a lightweight compile-time ID (<code>typeid</code>) and rich runtime reflection metadata (<code>type_info_of</code> + <code>core:reflect</code>). That's how <code>fmt.println</code> prints arbitrary structs and <code>core:encoding/json</code> serializes any struct automatically without code generation or macros:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:reflect"
+
+// 'any' is a 16-byte fat pointer: { data: rawptr, id: typeid }
+inspect_any :: proc(val: any) {
+    names := reflect.struct_field_names(val.id)
+    tags  := reflect.struct_field_tags(val.id)
+    fmt.printf("Type %v has %d fields:\n", val.id, len(names))
+    for name, i in names {
+        fmt.printf("  - %s (tag: %q)\n", name, tags[i])
+    }
+}
+
+demo_rtti :: proc() {
+    sample := Save_Data{room_id = "cave_mouth", name = "Aria", health = 100, gold = 10}
+    inspect_any(sample) // implicitly wraps &amp;sample + typeid_of(Save_Data) into 'any'
+}</code></pre>
+    <details class="explain">
+      <summary>Lifetime rule for Odin's any</summary>
+      <p>Because <code>any</code> stores a non-owning pointer to the passed value (not a heap copy), it is zero-allocation and blazingly fast — just never store an <code>any</code> pointing to a local stack variable after the current procedure returns!</p>
+    </details>
+  </section>
+
+  <!-- Step 19 -->
+  <section class="step" id="step-19">
+    <div class="step-head">
+      <h2>Step 19 — Procedure Pointers &amp; Zero-Alloc Command Dispatch Tables</h2>
+      <button class="bookmark-btn" data-step="step-19" data-title="Procedure Pointers & Zero-Alloc Command Dispatch Tables" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin deliberately has <strong>no capturing closures</strong> (no hidden heap allocations capturing local stack variables!). Instead, procedures are plain first-class pointers and state is passed explicitly via <code>^Game</code> — allowing our entire RPG command dispatcher to live in a read-only, O(1), zero-allocation enumerated array:</p>
+    <pre><code class="language-odin">package main
+
+import "core:strings"
+
+// Procedure type alias
+Command_Handler :: #type proc(g: ^Game, noun: string, out: ^strings.Builder)
+
+// Read-only enumerated array: compiler guarantees EVERY Verb has a handler!
+@(rodata)
+COMMAND_TABLE := [Verb]Command_Handler{
+    .Look      = cmd_look,
+    .Go        = cmd_go,
+    .Take      = cmd_take,
+    .Drop      = cmd_drop,
+    .Roll      = cmd_roll,
+    .Inventory = cmd_inventory,
+    .Map       = cmd_map,
+    .Save      = cmd_save,
+    .Load      = cmd_load,
+    .Help      = cmd_help,
+    .Quit      = cmd_quit,
+}
+
+// Dispatching any command is a single array index + direct indirect call!
+dispatch :: proc(g: ^Game, verb: Verb, noun: string, out: ^strings.Builder) {
+    COMMAND_TABLE[verb](g, noun, out)
+}</code></pre>
+    <details class="explain">
+      <summary>Why #type on procedure aliases &amp; why non-capturing lambdas still exist</summary>
+      <p>Odin still allows inline procedure literals (like <code>proc(a, b: int) -> bool { return a &lt; b }</code> for <code>slice.sort_by</code>) as long as they don't capture outer runtime stack variables — they compile down to ordinary zero-overhead procedure pointers. Prefixing a type definition with <code>#type</code> makes it explicit that you are defining a procedure <em>type</em> rather than a procedure body.</p>
+    </details>
+  </section>
+
+  <!-- Step 20 -->
+  <section class="step" id="step-20">
+    <div class="step-head">
+      <h2>Step 20 — File I/O (core:os, core:bufio) &amp; JSON Serialization</h2>
+      <button class="bookmark-btn" data-step="step-20" data-title="File I/O (core:os, core:bufio) & JSON Serialization" title="Bookmark this step">☆</button>
+    </div>
+    <p>Thanks to Odin's runtime reflection (Step 18) and struct tags, saving and loading game state as pretty-printed JSON takes just a few lines in <code>save.odin</code> using <code>core:encoding/json</code> and <code>core:os</code> — with <code>defer delete(...)</code> guaranteeing zero leaks on every error path:</p>
+    <pre><code class="language-odin">package main
+
+import "core:encoding/json"
+import "core:os"
+import "core:strings"
+
+Save_Data :: struct {
+    room_id: string `json:"room_id"`,
+    name:    string `json:"name"`,
+    health:  int    `json:"health"`,
+    gold:    int    `json:"gold"`,
+}
+
+save_game :: proc(g: ^Game, path: string) -> Game_Error {
+    snap := Save_Data{
+        room_id = g.current_room,
+        name    = g.player.name,
+        health  = int(g.player.health),
+        gold    = int(g.player.gold),
+    }
+    bytes, marshal_err := json.marshal(snap, {pretty = true})
+    if marshal_err != nil do return .Json_Error
+    defer delete(bytes)
+
+    if write_err := os.write_entire_file(path, bytes); write_err != nil {
+        return .Io_Error
+    }
+    return .None
+}
+
+load_game :: proc(g: ^Game, path: string) -> Game_Error {
+    bytes, read_err := os.read_entire_file(path, context.allocator)
+    if read_err != nil do return .Io_Error
+    defer delete(bytes)
+
+    snap: Save_Data
+    if unmarshal_err := json.unmarshal(bytes, &amp;snap); unmarshal_err != nil {
+        return .Json_Error
+    }
+    defer delete(snap.room_id)
+    defer delete(snap.name)
+
+    room, exists := g.rooms[snap.room_id]
+    if !exists do return .Unknown_Room
+
+    g.current_room = room.id
+    delete(g.player.name)
+    g.player.name = strings.clone(snap.name)
+    g.player.health = clamp(Hit_Points(snap.health), Hit_Points(0), g.player.max_hp)
+    g.player.gold = max(Gold(0), Gold(snap.gold))
+    return .None
+}</code></pre>
+    <details class="explain">
+      <summary>Reading interactive lines cleanly with core:bufio.Reader</summary>
+      <p>Wrap <code>os.to_stream(os.stdin)</code> in a <code>bufio.Reader</code> (<code>bufio.reader_init(&amp;reader, stdin_stream)</code> + <code>defer bufio.reader_destroy(&amp;reader)</code>), then read whole lines cleanly with <code>bufio.reader_read_string(&amp;reader, '\n')</code> (remembering to <code>delete(line)</code> each turn so your <code>Tracking_Allocator</code> stays at zero leaks!).</p>
+    </details>
+  </section>
+
+  <!-- Step 21 -->
+  <section class="step" id="step-21">
+    <div class="step-head">
+      <h2>Step 21 — Standard Library: core:math/rand, core:time, core:slice &amp; core:log</h2>
+      <button class="bookmark-btn" data-step="step-21" data-title="Standard Library: core:math/rand, core:time, core:slice & core:log" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin's <code>core:</code> library covers everyday systems and game needs cleanly with zero third-party packages: monotonic timers (<code>core:time</code>), thread-safe PRNG (<code>core:math/rand</code>), generic slice algorithms (<code>core:slice</code>), and structured logging wired right into <code>context.logger</code> (<code>core:log</code>):</p>
+    <pre><code class="language-odin">package main
+
+import "core:log"
+import "core:math/rand"
+import "core:slice"
+import "core:time"
+
+demo_stdlib :: proc() {
+    // 1. Structured logging via context.logger
+    context.logger = log.create_console_logger()
+    defer log.destroy_console_logger(context.logger)
+
+    // 2. Monotonic high-resolution timer
+    start := time.tick_now()
+
+    // 3. Dice roll using core:math/rand (no modulo bias!)
+    d20 := int(rand.int63_max(20)) + 1
+
+    // 4. Generic slice algorithms (zero boilerplate!)
+    values := [?]int{50, 5, 20, 10}
+    slice.sort(values[:])
+    has_ruby := slice.contains(values[:], 50)
+
+    elapsed_us := time.duration_microseconds(time.tick_since(start))
+    log.infof("d20=%d sorted=%v has_ruby=%v (%.1f µs)", d20, values, has_ruby, elapsed_us)
+}</code></pre>
+    <details class="explain">
+      <summary>Why Odin ships both core: and vendor: collections</summary>
+      <p><code>core:</code> contains Odin's pure standard library (strings, mem, os, encoding/json, encoding/csv, encoding/xml, crypto, math/linalg, net, sync, thread, testing). <code>vendor:</code> ships official bindings for industry-standard native libraries — including <code>vendor:raylib</code>, <code>vendor:sdl2</code>, <code>vendor:sdl3</code>, <code>vendor:glfw</code>, <code>vendor:OpenGL</code>, <code>vendor:vulkan</code>, and <code>vendor:stb</code> — ready to <code>import</code> with zero package manager setup!</p>
+    </details>
+  </section>
+
+  <!-- Step 22 -->
+  <section class="step" id="step-22">
+    <div class="step-head">
+      <h2>Step 22 — Concurrency: core:thread, sync.Mutex, Atomics &amp; Wait_Group</h2>
+      <button class="bookmark-btn" data-step="step-22" data-title="Concurrency: core:thread, sync.Mutex, Atomics & Wait_Group" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin provides OS threads (<code>core:thread</code>), thread pools (<code>thread.Pool</code>), mutexes with <code>@(deferred_out)</code> scoped locking (<code>sync.guard(&amp;mtx)</code>!), atomic intrinsics (<code>sync.atomic_add</code>), and wait groups (<code>sync.Wait_Group</code>). Here is our background world integrity check in <code>world.odin</code>:</p>
+    <pre><code class="language-odin">package main
+
+import "core:sync"
+import "core:thread"
+
+Audit_Work :: struct {
+    rooms:    ^map[string]Room,
+    mtx:      ^sync.Mutex,
+    counter:  ^int,
+    checksum: u32,
+}
+
+@(private = "file")
+audit_worker :: proc(w: ^Audit_Work) {
+    sync.guard(w.mtx) // locks w.mtx now and AUTOMATICALLY unlocks on scope exit!
+    acc: u32 = 0
+    for id in w.rooms {
+        acc ~= fnv1a_hash(id)
+    }
+    sync.atomic_add(w.counter, 1)
+    w.checksum = acc
+}
+
+verify_world_async :: proc(rooms: ^map[string]Room, mtx: ^sync.Mutex, counter: ^int) -> u32 {
+    work := Audit_Work{rooms = rooms, mtx = mtx, counter = counter}
+    t := thread.create_and_start_with_poly_data(&amp;work, audit_worker)
+    thread.destroy(t) // joins the worker thread and releases OS thread handles
+    return work.checksum
+}</code></pre>
+    <details class="explain">
+      <summary>How sync.guard(&amp;mtx) achieves RAII locking without classes or destructors!</summary>
+      <p>Odin has a clever procedure attribute called <code>@(deferred_in_out=...)</code> / <code>@(deferred_out=...)</code>. When you call <code>sync.guard(&amp;mtx)</code>, the compiler locks the mutex immediately and automatically injects <code>defer sync.mutex_unlock(&amp;mtx)</code> at the end of the enclosing lexical scope — giving you C++ <code>std::scoped_lock</code> safety with plain procedures!</p>
+    </details>
+  </section>
+
+  <!-- Step 23 -->
+  <section class="step" id="step-23">
+    <div class="step-head">
+      <h2>Step 23 — C Interop (foreign), Attributes (@) &amp; Compiler Directives (#)</h2>
+      <button class="bookmark-btn" data-step="step-23" data-title="C Interop (foreign), Attributes (@) & Compiler Directives (#)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Calling C libraries from Odin requires zero glue code: declare a <code>foreign import</code> and a <code>foreign</code> block with <code>"c"</code> calling convention. Odin also uses <code>@(...)</code> attributes for visibility/metadata and <code>#...</code> compiler directives for compile-time embedding and safety checks:</p>
+    <pre><code class="language-odin">package main
+
+import "core:c"
+import "core:fmt"
+
+// Direct C standard library interop (zero wrapper libraries needed!)
+foreign import libc "system:c"
+
+@(default_calling_convention = "c")
+foreign libc {
+    puts :: proc(s: cstring) -> c.int ---
+}
+
+// Visibility attributes: @(private) hides from other packages; @(private="file") hides from sibling files
+@(private = "file")
+secret_helper :: proc() -> int { return 7 }
+
+// @(require_results) makes ignoring the return value a compile error (like C++ [[nodiscard]])
+@(require_results)
+critical_roll :: proc(base: int) -> int { return base * 2 }
+
+// Compile-time assertion &amp; source location metadata
+#assert(size_of(Direction) == 1)
+
+log_here :: proc(msg: string, loc := #caller_location) {
+    fmt.printf("[%s:%d] %s\n", loc.file_path, loc.line, msg)
+}
+
+// Embed any text or binary file directly into the executable at compile time!
+// EMBEDDED_MAP :: #load("map.txt", string)</code></pre>
+    <details class="explain">
+      <summary>Handy attributes &amp; directives worth memorizing</summary>
+      <p><strong>Attributes:</strong> <code>@(test)</code> registers a unit test; <code>@(init)</code> / <code>@(fini)</code> run before/after <code>main</code>; <code>@(rodata)</code> places globals in read-only memory; <code>@(private)</code> / <code>@(private="file")</code> control package visibility; <code>@(deprecated="...")</code> warns callers; <code>@(require_results)</code> prevents ignored returns. <strong>Directives:</strong> <code>#load("file")</code> embeds static assets into your binary; <code>#caller_location</code> captures caller file/line/procedure automatically (zero macros!); <code>#assert</code> checks compile-time invariants; <code>#force_inline</code> inlines hot helpers; <code>#bounds_check</code> / <code>#no_bounds_check</code> tune slice bounds checking per block.</p>
+    </details>
+  </section>
+
+  <!-- Step 24 -->
+  <section class="step" id="step-24">
+    <div class="step-head">
+      <h2>Step 24 — Built-in Testing (@(test) &amp; odin test .), -vet &amp; Sanitizers</h2>
+      <button class="bookmark-btn" data-step="step-24" data-title="Built-in Testing (@(test) & odin test .), -vet & Sanitizers" title="Bookmark this step">☆</button>
+    </div>
+    <p>Odin has a first-class unit testing framework built directly into the compiler and <code>core:testing</code>. Tag any procedure <code>@(test)</code> inside <code>tests.odin</code> and run <code>odin test .</code> — Odin automatically runs every test in parallel AND wraps each test in a <code>Tracking_Allocator</code> to flag any memory leak as a failure:</p>
+    <pre><code class="language-odin">package main
+
+import "core:testing"
+
+@(test)
+test_parsing :: proc(t: ^testing.T) {
+    verb, noun := split_command("  GO   North  ")
+    testing.expect_value(t, verb, "go")
+    testing.expect_value(t, noun, "north")
+
+    dir, ok := parse_direction("n")
+    testing.expect(t, ok, "short alias 'n' should parse")
+    testing.expect_value(t, dir, Direction.North)
+}</code></pre>
+    <p>Run tests, vet for unused imports/variables/shadowing, and build with AddressSanitizer:</p>
+    <pre><code>odin test .
+odin build . -debug -o:none -vet -out:adventure
+odin build . -debug -o:none -sanitize:address -out:adventure</code></pre>
+    <details class="explain">
+      <summary>assert vs ensure vs panic &amp; Odin's -vet flags</summary>
+      <p><code>assert(cond, msg)</code> checks invariants in debug builds (stripped with <code>-disable-assert</code> in release); <code>ensure(cond, msg)</code> stays active even in release builds; <code>panic(msg)</code> aborts immediately on unrecoverable bugs. Pass <code>-vet</code> (equivalent to <code>-vet-unused -vet-shadowing -vet-using-stmt</code>) or <code>-strict-style</code> during builds to keep your codebase spotless.</p>
+    </details>
+  </section>
+
+  <!-- Step 25 -->
+  <section class="step" id="step-25">
+    <div class="step-head">
+      <h2>Step 25 — Ship It: The Complete Multi-File Odin Text Adventure</h2>
+      <button class="bookmark-btn" data-step="step-25" data-title="Ship It: The Complete Multi-File Odin Text Adventure" title="Bookmark this step">☆</button>
+    </div>
+    <p>Everything from Steps 1–24 comes together in a clean, leak-free, 6-file Odin package. Create a folder <code>adventure/</code> with the following layout:</p>
+    <pre><code>adventure/
+├── main.odin
+├── types.odin
+├── world.odin
+├── game.odin
+├── save.odin
+└── tests.odin</code></pre>
+    <details class="explain">
+      <summary>types.odin — distinct types, enums, bit_set, tagged union, #soa inventory &amp; generic Registry</summary>
+      <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:strings"
+
+BANNER :: `
+  _____________________________
+ /   CAVERN OF ECHOES (Odin)   \
+ \_____________________________/
+`
+
+// Distinct types: zero-cost strong typing prevents mixing HP with Gold.
+Hit_Points :: distinct int
+Gold       :: distinct int
+
+Direction :: enum u8 {
+	North,
+	South,
+	East,
+	West,
+}
+
+Verb :: enum u8 {
+	Look,
+	Go,
+	Take,
+	Drop,
+	Roll,
+	Inventory,
+	Map,
+	Save,
+	Load,
+	Help,
+	Quit,
+}
+
+Game_State :: enum u8 {
+	Playing,
+	Won,
+	Lost,
+	Quit,
+}
+
+Status_Flag :: enum u8 {
+	Torch_Lit,
+	Poisoned,
+	Blessed,
+}
+
+// First-class type-safe bitflags packed into a single byte.
+Status_Flags :: bit_set[Status_Flag; u8]
+
+Game_Error :: enum {
+	None,
+	Io_Error,
+	Json_Error,
+	Unknown_Room,
+}
+
+Item :: struct {
+	name:   string,
+	weight: int,
+	value:  Gold,
+}
+
+Gold_Pile  :: struct { coins: Gold }
+Loot_Item  :: struct { item: Item }
+Spike_Trap :: struct { damage: Hit_Points }
+
+// Tagged union: nil means no active encounter; otherwise one exact variant.
+Encounter :: union {
+	Gold_Pile,
+	Loot_Item,
+	Spike_Trap,
+}
+
+// Parametric polymorphic container struct ($K, $V).
+Registry :: struct($K, $V: typeid) {
+	entries: map[K]V,
+}
+
+registry_put :: proc(r: ^Registry($K, $V), key: K, val: V) {
+	r.entries[key] = val
+}
+
+registry_get :: proc(r: ^Registry($K, $V), key: K) -&gt; (val: V, ok: bool) #optional_ok {
+	return r.entries[key]
+}
+
+registry_destroy :: proc(r: ^Registry($K, $V)) {
+	delete(r.entries)
+}
+
+Player :: struct {
+	name:      string,
+	health:    Hit_Points,
+	max_hp:    Hit_Points,
+	gold:      Gold,
+	flags:     Status_Flags,
+	// Data-Oriented Design: Struct-of-Arrays dynamic inventory!
+	inventory: #soa[dynamic]Item,
+}
+
+Room :: struct {
+	id:               string,
+	desc:             string,
+	exits:            [Direction]string, // Enumerated array indexed directly by Direction!
+	encounter:        Encounter,
+	triggers_victory: bool,
+}
+
+// JSON-serializable snapshot using Odin struct field tags.
+Save_Data :: struct {
+	room_id: string `json:"room_id"`,
+	name:    string `json:"name"`,
+	health:  int    `json:"health"`,
+	gold:    int    `json:"gold"`,
+}
+
+@(rodata)
+DIRECTION_NAMES := [Direction]string{
+	.North = "north",
+	.South = "south",
+	.East  = "east",
+	.West  = "west",
+}
+
+fnv1a_hash :: proc(s: string) -&gt; u32 {
+	h: u32 = 2166136261
+	for i in 0 ..&lt; len(s) {
+		h ~= u32(s[i])
+		h *= 16777619
+	}
+	return h
+}
+
+player_describe :: proc(p: ^Player, allocator := context.temp_allocator) -&gt; string {
+	return fmt.aprintf(
+		"%s [HP: %d/%d, Gold: %d]",
+		p.name, int(p.health), int(p.max_hp), int(p.gold),
+		allocator = allocator,
+	)
+}
+
+player_add_item :: proc(p: ^Player, item: Item) {
+	cloned := item
+	cloned.name = strings.clone(item.name)
+	append_soa(&amp;p.inventory, cloned)
+}
+
+player_has_item :: proc(p: ^Player, name: string) -&gt; bool {
+	for i in 0 ..&lt; len(p.inventory) {
+		if p.inventory[i].name == name {
+			return true
+		}
+	}
+	return false
+}
+
+player_drop_item :: proc(p: ^Player, name: string) -&gt; bool {
+	for i in 0 ..&lt; len(p.inventory) {
+		if p.inventory[i].name == name {
+			delete(p.inventory[i].name)
+			ordered_remove_soa(&amp;p.inventory, i)
+			return true
+		}
+	}
+	return false
+}
+
+player_inventory_value :: proc(p: ^Player) -&gt; Gold {
+	total: Gold = 0
+	for i in 0 ..&lt; len(p.inventory) {
+		total += p.inventory[i].value
+	}
+	return total
+}
+
+player_destroy :: proc(p: ^Player) {
+	delete(p.name)
+	for i in 0 ..&lt; len(p.inventory) {
+		delete(p.inventory[i].name)
+	}
+	delete_soa(p.inventory)
+}</code></pre>
+    </details>
+    <details class="explain">
+      <summary>world.odin — room graph, #partial enumerated exits, union dispatch &amp; background thread audit</summary>
+      <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:strings"
+import "core:sync"
+import "core:thread"
+
+Audit_Work :: struct {
+	rooms:    ^map[string]Room,
+	mtx:      ^sync.Mutex,
+	counter:  ^int,
+	checksum: u32,
+}
+
+build_world :: proc(rooms: ^map[string]Room, lore: ^Registry(string, string)) {
+	rooms["cave_mouth"] = Room{
+		id   = "cave_mouth",
+		desc = "You stand at the mouth of a dark cave. A path leads north.",
+		exits = #partial {
+			.North = "tunnel",
+		},
+		encounter = Loot_Item{item = Item{name = "torch", weight = 1, value = 5}},
+	}
+
+	rooms["tunnel"] = Room{
+		id   = "tunnel",
+		desc = "A cramped tunnel of dripping stone runs north and south.",
+		exits = #partial {
+			.South = "cave_mouth",
+			.North = "lake",
+		},
+		encounter = Gold_Pile{coins = 10},
+	}
+
+	rooms["lake"] = Room{
+		id   = "lake",
+		desc = "A still black lake fills the cavern. A stone stair climbs north toward daylight.",
+		exits = #partial {
+			.South = "tunnel",
+			.North = "daylight",
+		},
+		encounter = Spike_Trap{damage = 5},
+	}
+
+	rooms["daylight"] = Room{
+		id               = "daylight",
+		desc             = "Warm sunlight floods the rocky ridge. You have escaped the cavern!",
+		triggers_victory = true,
+	}
+
+	registry_put(lore, "torch", "A pitch-soaked pine torch that keeps shadows at bay.")
+	registry_put(lore, "ruby", "A glimmering subterranean gem.")
+}
+
+resolve_encounter :: proc(room: ^Room, p: ^Player, out: ^strings.Builder) {
+	if room.encounter == nil {
+		return
+	}
+	enc := room.encounter
+	room.encounter = nil
+
+	switch e in enc {
+	case Gold_Pile:
+		p.gold += e.coins
+		fmt.sbprintf(out, "You scoop up %d gold coins.\n", int(e.coins))
+	case Loot_Item:
+		player_add_item(p, e.item)
+		if e.item.name == "torch" {
+			p.flags += {.Torch_Lit}
+		}
+		fmt.sbprintf(out, "You pick up the %s.\n", e.item.name)
+	case Spike_Trap:
+		p.health = max(Hit_Points(0), p.health - e.damage)
+		fmt.sbprintf(out, "A hidden floor dart grazes you for %d damage!\n", int(e.damage))
+	}
+}
+
+@(private = "file")
+audit_worker :: proc(w: ^Audit_Work) {
+	sync.guard(w.mtx)
+	acc: u32 = 0
+	for id in w.rooms {
+		acc ~= fnv1a_hash(id)
+	}
+	sync.atomic_add(w.counter, 1)
+	w.checksum = acc
+}
+
+// Runs a background worker thread with sync.Mutex + atomic counter to audit the world.
+verify_world_async :: proc(rooms: ^map[string]Room, mtx: ^sync.Mutex, counter: ^int) -&gt; u32 {
+	work := Audit_Work{
+		rooms   = rooms,
+		mtx     = mtx,
+		counter = counter,
+	}
+	t := thread.create_and_start_with_poly_data(&amp;work, audit_worker)
+	thread.destroy(t) // joins the thread and releases its resources
+	return work.checksum
+}</code></pre>
+    </details>
+    <details class="explain">
+      <summary>game.odin — command parser, @(rodata) [Verb]Command_Handler table &amp; gameplay commands</summary>
+      <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:math/rand"
+import "core:strconv"
+import "core:strings"
+import "core:sync"
+import "core:time"
+
+Command_Handler :: #type proc(g: ^Game, noun: string, out: ^strings.Builder)
+
+Game :: struct {
+	player:       Player,
+	current_room: string,
+	save_path:    string,
+	state:        Game_State,
+	rooms:        map[string]Room,
+	visited:      map[string]struct{}, // idiomatic zero-byte set in Odin!
+	lore:         Registry(string, string),
+	started_at:   time.Tick,
+	audit_mtx:    sync.Mutex,
+	audit_runs:   int,
+}
+
+// Enumerated array dispatch table: O(1) lookup, zero heap allocation.
+@(rodata)
+COMMAND_TABLE := [Verb]Command_Handler{
+	.Look      = cmd_look,
+	.Go        = cmd_go,
+	.Take      = cmd_take,
+	.Drop      = cmd_drop,
+	.Roll      = cmd_roll,
+	.Inventory = cmd_inventory,
+	.Map       = cmd_map,
+	.Save      = cmd_save,
+	.Load      = cmd_load,
+	.Help      = cmd_help,
+	.Quit      = cmd_quit,
+}
+
+game_init :: proc(player_name: string, save_path := "savegame.json") -&gt; Game {
+	g := Game{
+		player = Player{
+			name   = strings.clone(player_name),
+			health = 100,
+			max_hp = 100,
+			gold   = 0,
+		},
+		current_room = "cave_mouth",
+		save_path    = save_path,
+		state        = .Playing,
+		started_at   = time.tick_now(),
+	}
+	build_world(&amp;g.rooms, &amp;g.lore)
+	return g
+}
+
+game_destroy :: proc(g: ^Game) {
+	player_destroy(&amp;g.player)
+	delete(g.rooms)
+	delete(g.visited)
+	registry_destroy(&amp;g.lore)
+}
+
+split_command :: proc(line: string, allocator := context.temp_allocator) -&gt; (verb, noun: string) {
+	trimmed := strings.trim_space(line)
+	if idx := strings.index_byte(trimmed, ' '); idx &gt;= 0 {
+		verb = strings.to_lower(trimmed[:idx], allocator)
+		noun = strings.to_lower(strings.trim_space(trimmed[idx + 1:]), allocator)
+		return
+	}
+	verb = strings.to_lower(trimmed, allocator)
+	noun = ""
+	return
+}
+
+parse_direction :: proc(s: string) -&gt; (dir: Direction, ok: bool) {
+	switch s {
+	case "north", "n": return .North, true
+	case "south", "s": return .South, true
+	case "east",  "e": return .East,  true
+	case "west",  "w": return .West,  true
+	}
+	return .North, false
+}
+
+parse_verb :: proc(s: string) -&gt; (v: Verb, ok: bool) {
+	switch s {
+	case "look", "l":              return .Look, true
+	case "go", "move":             return .Go, true
+	case "take", "get":            return .Take, true
+	case "drop":                   return .Drop, true
+	case "roll":                   return .Roll, true
+	case "inventory", "inv", "i":  return .Inventory, true
+	case "map", "m":               return .Map, true
+	case "save":                   return .Save, true
+	case "load":                   return .Load, true
+	case "help", "?":              return .Help, true
+	case "quit", "q", "exit":      return .Quit, true
+	}
+	return .Help, false
+}
+
+enter_current :: proc(g: ^Game, out: ^strings.Builder) {
+	g.visited[g.current_room] = {}
+	room := &amp;g.rooms[g.current_room]
+	fmt.sbprintln(out, room.desc)
+	resolve_encounter(room, &amp;g.player, out)
+
+	if room.triggers_victory {
+		g.state = .Won
+	} else if g.player.health &lt;= 0 {
+		g.state = .Lost
+	}
+}
+
+handle_line :: proc(g: ^Game, line: string, out: ^strings.Builder) {
+	verb_str, noun := split_command(line)
+	if len(verb_str) == 0 {
+		return
+	}
+	verb, ok := parse_verb(verb_str)
+	if !ok {
+		fmt.sbprintf(out, "Unknown command '%s'. Type 'help' for options.\n", verb_str)
+		return
+	}
+	COMMAND_TABLE[verb](g, noun, out)
+}
+
+cmd_look :: proc(g: ^Game, _: string, out: ^strings.Builder) {
+	room := g.rooms[g.current_room]
+	fmt.sbprintln(out, room.desc)
+	fmt.sbprintln(out, player_describe(&amp;g.player))
+}
+
+cmd_go :: proc(g: ^Game, noun: string, out: ^strings.Builder) {
+	dir, ok := parse_direction(noun)
+	if !ok {
+		fmt.sbprintln(out, "Go where? Try: north, south, east, west.")
+		return
+	}
+	room := g.rooms[g.current_room]
+	next_id := room.exits[dir]
+	if len(next_id) == 0 {
+		fmt.sbprintf(out, "You cannot go %s from here.\n", DIRECTION_NAMES[dir])
+		return
+	}
+	g.current_room = next_id
+	enter_current(g, out)
+}
+
+cmd_take :: proc(g: ^Game, noun: string, out: ^strings.Builder) {
+	if len(noun) == 0 {
+		fmt.sbprintln(out, "Take what?")
+		return
+	}
+	player_add_item(&amp;g.player, Item{name = noun, weight = 1, value = 5})
+	fmt.sbprintf(out, "You tuck the %s into your pack.\n", noun)
+}
+
+cmd_drop :: proc(g: ^Game, noun: string, out: ^strings.Builder) {
+	if player_drop_item(&amp;g.player, noun) {
+		fmt.sbprintf(out, "You drop the %s.\n", noun)
+	} else {
+		fmt.sbprintf(out, "You aren't carrying '%s'.\n", noun)
+	}
+}
+
+roll_die :: proc(sides: int) -&gt; int {
+	n := max(2, sides)
+	return int(rand.int63_max(i64(n))) + 1
+}
+
+cmd_roll :: proc(_: ^Game, noun: string, out: ^strings.Builder) {
+	sides := strconv.parse_int(noun) or_else 20
+	sides = max(2, sides)
+	fmt.sbprintf(out, "You roll a d%d: %d\n", sides, roll_die(sides))
+}
+
+cmd_inventory :: proc(g: ^Game, _: string, out: ^strings.Builder) {
+	if len(g.player.inventory) == 0 {
+		fmt.sbprintln(out, "Your pack is empty.")
+		return
+	}
+	fmt.sbprintf(out, "Carrying (total %dg): ", int(player_inventory_value(&amp;g.player)))
+	for i in 0 ..&lt; len(g.player.inventory) {
+		if i &gt; 0 do fmt.sbprint(out, ", ")
+		fmt.sbprintf(out, "%s (%dg)", g.player.inventory[i].name, int(g.player.inventory[i].value))
+	}
+	fmt.sbprintln(out)
+}
+
+cmd_map :: proc(g: ^Game, _: string, out: ^strings.Builder) {
+	fmt.sbprintf(out, "Explored %d of %d areas.\n", len(g.visited), len(g.rooms))
+}
+
+cmd_save :: proc(g: ^Game, _: string, out: ^strings.Builder) {
+	if err := save_game(g, g.save_path); err != .None {
+		fmt.sbprintf(out, "Save failed: %v\n", err)
+		return
+	}
+	fmt.sbprintln(out, "Game saved.")
+}
+
+cmd_load :: proc(g: ^Game, _: string, out: ^strings.Builder) {
+	if err := load_game(g, g.save_path); err != .None {
+		fmt.sbprintf(out, "Load failed: %v\n", err)
+		return
+	}
+	fmt.sbprintln(out, "Game loaded.")
+	fmt.sbprintln(out, g.rooms[g.current_room].desc)
+}
+
+cmd_help :: proc(_: ^Game, _: string, out: ^strings.Builder) {
+	fmt.sbprintln(out, "Commands: look, go &lt;dir&gt;, take &lt;item&gt;, drop &lt;item&gt;, roll [N], inventory, map, save, load, quit")
+}
+
+cmd_quit :: proc(g: ^Game, _: string, out: ^strings.Builder) {
+	g.state = .Quit
+	fmt.sbprintln(out, "Ending adventure...")
+}</code></pre>
+    </details>
+    <details class="explain">
+      <summary>save.odin — JSON save/load with core:encoding/json, core:os &amp; defer cleanup</summary>
+      <pre><code class="language-odin">package main
+
+import "core:encoding/json"
+import "core:os"
+import "core:strings"
+
+// Saves game state as JSON using defer + explicit error returns.
+save_game :: proc(g: ^Game, path: string) -&gt; Game_Error {
+	snap := Save_Data{
+		room_id = g.current_room,
+		name    = g.player.name,
+		health  = int(g.player.health),
+		gold    = int(g.player.gold),
+	}
+	bytes, marshal_err := json.marshal(snap, {pretty = true})
+	if marshal_err != nil {
+		return .Json_Error
+	}
+	defer delete(bytes)
+
+	if write_err := os.write_entire_file(path, bytes); write_err != nil {
+		return .Io_Error
+	}
+	return .None
+}
+
+// Loads game state from JSON, validating the room ID before mutating game state.
+load_game :: proc(g: ^Game, path: string) -&gt; Game_Error {
+	bytes, read_err := os.read_entire_file(path, context.allocator)
+	if read_err != nil {
+		return .Io_Error
+	}
+	defer delete(bytes)
+
+	snap: Save_Data
+	if unmarshal_err := json.unmarshal(bytes, &amp;snap); unmarshal_err != nil {
+		return .Json_Error
+	}
+	defer delete(snap.room_id)
+	defer delete(snap.name)
+
+	room, exists := g.rooms[snap.room_id]
+	if !exists {
+		return .Unknown_Room
+	}
+
+	g.current_room = room.id // use the room map's persistent key string
+	delete(g.player.name)
+	g.player.name = strings.clone(snap.name)
+	g.player.health = clamp(Hit_Points(snap.health), Hit_Points(0), g.player.max_hp)
+	g.player.gold = max(Gold(0), Gold(snap.gold))
+	g.visited[g.current_room] = {}
+	return .None
+}</code></pre>
+    </details>
+    <details class="explain">
+      <summary>main.odin — Tracking_Allocator leak detector, bufio input loop &amp; temp_allocator reset</summary>
+      <pre><code class="language-odin">package main
+
+import "core:bufio"
+import "core:fmt"
+import "core:mem"
+import "core:os"
+import "core:strings"
+import "core:time"
+
+main :: proc() {
+	// Wrap the default allocator in Odin's Tracking_Allocator to prove zero memory leaks!
+	track: mem.Tracking_Allocator
+	mem.tracking_allocator_init(&amp;track, context.allocator)
+	context.allocator = mem.tracking_allocator(&amp;track)
+	defer {
+		if len(track.allocation_map) &gt; 0 {
+			fmt.eprintf("=== %d allocation(s) leaked ===\n", len(track.allocation_map))
+			for _, entry in track.allocation_map {
+				fmt.eprintf(" - %v bytes @ %v\n", entry.size, entry.location)
+			}
+		}
+		if len(track.bad_free_array) &gt; 0 {
+			fmt.eprintf("=== %d bad free(s) ===\n", len(track.bad_free_array))
+		}
+		mem.tracking_allocator_destroy(&amp;track)
+	}
+
+	stdin_stream := os.to_stream(os.stdin)
+	reader: bufio.Reader
+	bufio.reader_init(&amp;reader, stdin_stream)
+	defer bufio.reader_destroy(&amp;reader)
+
+	fmt.print("What is your name, adventurer? ")
+	name_line, _ := bufio.reader_read_string(&amp;reader, '\n')
+	defer delete(name_line)
+	hero_name := strings.trim_space(name_line)
+	if len(hero_name) == 0 {
+		hero_name = "Aria"
+	}
+
+	game := game_init(hero_name)
+	defer game_destroy(&amp;game)
+
+	checksum := verify_world_async(&amp;game.rooms, &amp;game.audit_mtx, &amp;game.audit_runs)
+	fmt.println(BANNER)
+	fmt.printf("Welcome, %s! (World checksum: 0x%x)\n", game.player.name, checksum)
+
+	out := strings.builder_make()
+	defer strings.builder_destroy(&amp;out)
+
+	enter_current(&amp;game, &amp;out)
+	fmt.print(strings.to_string(out))
+
+	for game.state == .Playing {
+		free_all(context.temp_allocator) // reset per-turn scratch memory in O(1)!
+		strings.builder_reset(&amp;out)
+
+		fmt.print("&gt; ")
+		line, err := bufio.reader_read_string(&amp;reader, '\n')
+		if err != nil &amp;&amp; len(line) == 0 {
+			delete(line)
+			break
+		}
+		handle_line(&amp;game, line, &amp;out)
+		delete(line)
+		fmt.print(strings.to_string(out))
+	}
+
+	secs := int(time.duration_seconds(time.tick_since(game.started_at)))
+	#partial switch game.state {
+	case .Won:
+		fmt.printf("Victory! %s (Time: %ds)\n", player_describe(&amp;game.player), secs)
+	case .Lost:
+		fmt.println("You fell in the dark. Game over.")
+	case:
+		fmt.printf("Farewell, %s.\n", game.player.name)
+	}
+	free_all(context.temp_allocator)
+}</code></pre>
+    </details>
+    <details class="explain">
+      <summary>tests.odin — @(test) unit tests verified with odin test .</summary>
+      <pre><code class="language-odin">package main
+
+import "core:os"
+import "core:strings"
+import "core:testing"
+
+@(test)
+test_parsing :: proc(t: ^testing.T) {
+	verb, noun := split_command("  GO   North  ")
+	testing.expect_value(t, verb, "go")
+	testing.expect_value(t, noun, "north")
+
+	dir, ok := parse_direction("n")
+	testing.expect(t, ok, "short direction alias 'n' should parse")
+	testing.expect_value(t, dir, Direction.North)
+
+	_, bad := parse_direction("up")
+	testing.expect(t, !bad, "invalid direction should return ok=false")
+}
+
+@(test)
+test_gameplay_and_save_round_trip :: proc(t: ^testing.T) {
+	tmp_path := "/tmp/odin_rpg_test_save.json"
+	defer os.remove(tmp_path)
+
+	g := game_init("Aria", tmp_path)
+	defer game_destroy(&amp;g)
+
+	out := strings.builder_make()
+	defer strings.builder_destroy(&amp;out)
+
+	enter_current(&amp;g, &amp;out)
+	testing.expect(t, player_has_item(&amp;g.player, "torch"), "CaveMouth should grant torch")
+	testing.expect(t, .Torch_Lit in g.player.flags, "Torch should set Torch_Lit bit_set flag")
+
+	handle_line(&amp;g, "go north", &amp;out)
+	testing.expect_value(t, g.current_room, "tunnel")
+	testing.expect_value(t, g.player.gold, Gold(10))
+
+	handle_line(&amp;g, "save", &amp;out)
+	testing.expect(t, os.exists(tmp_path), "JSON save file should exist on disk")
+
+	handle_line(&amp;g, "go north", &amp;out)
+	testing.expect_value(t, g.current_room, "lake")
+	testing.expect_value(t, g.player.health, Hit_Points(95))
+
+	handle_line(&amp;g, "go north", &amp;out)
+	testing.expect_value(t, g.state, Game_State.Won)
+
+	// Reload into a fresh Game instance and verify saved state matches
+	reloaded := game_init("Placeholder", tmp_path)
+	defer game_destroy(&amp;reloaded)
+	handle_line(&amp;reloaded, "load", &amp;out)
+	testing.expect_value(t, reloaded.current_room, "tunnel")
+	testing.expect_value(t, reloaded.player.name, "Aria")
+	testing.expect_value(t, reloaded.player.gold, Gold(10))
+}
+
+@(test)
+test_registry_dice_and_async_audit :: proc(t: ^testing.T) {
+	g := game_init("Tester")
+	defer game_destroy(&amp;g)
+
+	lore, found := registry_get(&amp;g.lore, "torch")
+	testing.expect(t, found &amp;&amp; len(lore) &gt; 0, "generic Registry should find torch lore")
+
+	d20 := roll_die(20)
+	testing.expect(t, d20 &gt;= 1 &amp;&amp; d20 &lt;= 20, "roll_die(20) must be in [1, 20]")
+
+	hash := verify_world_async(&amp;g.rooms, &amp;g.audit_mtx, &amp;g.audit_runs)
+	testing.expect(t, hash != 0 &amp;&amp; g.audit_runs == 1, "background thread audit should run once")
+}</code></pre>
+    </details>
+    <p><strong>1. Run all built-in tests (with automatic memory-leak tracking):</strong></p>
+    <pre><code>cd adventure
+odin test .</code></pre>
+    <pre><code>[INFO ] --- Starting test runner with 3 threads. Set with -define:ODIN_TEST_THREADS=n.
+[INFO ] --- Memory tracking is enabled. Tests will log their memory usage if there&apos;s an issue.
+[INFO ] --- &lt; Final Mem/ Total Mem&gt; &lt;  Peak Mem&gt; (#Free/Alloc) :: [package.test_name]
+
+Finished 3 tests in 1.813ms. All tests were successful.</code></pre>
+    <p><strong>2. Build with debug symbols &amp; <code>-vet</code> (or optimized release with <code>-o:speed</code>), then play:</strong></p>
+    <pre><code>odin build . -debug -o:none -vet -out:adventure
+./adventure</code></pre>
+    <pre><code>What is your name, adventurer? Aria
+
+  _____________________________
+ /   CAVERN OF ECHOES (Odin)   \
+ \_____________________________/
+
+Welcome, Aria! (World checksum: 0x3985c752)
+You stand at the mouth of a dark cave. A path leads north.
+You pick up the torch.
+&gt; roll 20
+You roll a d20: 17
+&gt; go north
+A cramped tunnel of dripping stone runs north and south.
+You scoop up 10 gold coins.
+&gt; inventory
+Carrying (total 5g): torch (5g)
+&gt; map
+Explored 2 of 4 areas.
+&gt; save
+Game saved.
+&gt; go north
+A still black lake fills the cavern. A stone stair climbs north toward daylight.
+A hidden floor dart grazes you for 5 damage!
+&gt; go north
+Warm sunlight floods the rocky ridge. You have escaped the cavern!
+Victory! Aria [HP: 95/100, Gold: 10] (Time: 12s)</code></pre>
+    <p><strong>3. Debug across multiple files with LLDB (macOS) or GDB (Linux):</strong></p>
+    <pre><code># macOS (LLDB)
+lldb ./adventure
+(lldb) b game.odin:126        # Break at COMMAND_TABLE[verb] dispatch in game.odin
+(lldb) b world.odin:53        # Break at resolve_encounter in world.odin
+(lldb) b save_game            # Break by procedure name in save.odin
+(lldb) r
+(lldb) fr v                   # Inspect game, player, and tagged union Encounter
+(lldb) p g.player.gold        # Print player gold
+(lldb) s                      # Step across files into resolve_encounter!
+(lldb) bt                     # Full multi-file call stack
+(lldb) c
+(lldb) q
+
+# Linux (GDB — pass -tui for split-screen source view)
+gdb -tui ./adventure
+(gdb) b game.odin:126
+(gdb) b world.odin:53
+(gdb) b save_game
+(gdb) r
+(gdb) info locals
+(gdb) p g.player.gold
+(gdb) s
+(gdb) bt
+(gdb) c
+(gdb) q</code></pre>
+    <details class="explain">
+      <summary>What you have mastered across all 25 steps</summary>
+      <p>From a two-file <code>my_app/</code> debugged across files in LLDB &amp; GDB to a complete multi-file Odin package, you have used the entire Odin language: headerless packages, zero-initialization, untyped constants, endian/complex/quaternion types, <code>distinct</code> types, <code>cast</code>/<code>transmute</code>, <code>when</code>/<code>switch</code>/<code>defer</code>, multiple returns &amp; <code>proc</code> groups, <code>using</code> subtype polymorphism &amp; struct tags, <code>^T</code> &amp; <code>[^]T</code>, enumerated arrays &amp; <code>#partial</code>, array math &amp; swizzling &amp; <code>#simd</code>, <code>bit_set</code>/<code>bit_field</code> &amp; tagged <code>union</code>s, UTF-8 strings &amp; <code>strings.Builder</code>, <code>or_return</code>/<code>or_else</code>, implicit <code>context</code> + <code>temp_allocator</code> + <code>Tracking_Allocator</code>, <code>$T</code> parametric polymorphism &amp; <code>where</code>, <code>#soa</code> Data-Oriented Design, <code>any</code>/<code>core:reflect</code>, zero-alloc <code>@(rodata)</code> dispatch tables, JSON I/O, <code>core:thread</code> &amp; <code>sync.guard</code>, C <code>foreign</code> interop, and <code>@(test)</code> with <code>odin test .</code>.</p>
+    </details>
+  </section>
+
+</div>
+<script src="odin-highlight.js"></script>
+<script src="line-numbers.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
