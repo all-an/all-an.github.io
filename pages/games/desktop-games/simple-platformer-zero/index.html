@@ -610,7 +610,8 @@ function blockMoverKind(cell) {
 const blocks = [];                     // in the same order Java pushed them; collision walks it in order
 
 function makeBlock(x, y, size, kind, mover) {
-  return { x, y, size, kind, off: false, mover, moving: false, homeX: x, homeY: y, moveT: 0, targetX: 0, targetY: 0 };
+  // dx/dy record how far a moving block travelled on the current frame so riders can be carried along.
+  return { x, y, size, kind, off: false, mover, moving: false, homeX: x, homeY: y, moveT: 0, targetX: 0, targetY: 0, dx: 0, dy: 0 };
 }
 
 function addBlock(cell, kind) {
@@ -814,6 +815,7 @@ let prevPx = 0, prevPy = 0;            // where we were before this frame's move
 let vy = 0;
 let psize = NORMAL_SIZE;               // shrinks to SMALL_SIZE past the shiny line (step 4)
 let onGround = false, onPlatform = false, onYellow = false;   // what they're standing on
+let onMover = null;                    // shot-activated mover block currently carrying the white square
 let prevJump = false;                  // jump is edge-triggered, so a tap is one jump
 let faceDir = 1;                       // 1 = right; the way the last movement key pointed
 let keyLeft = false, keyRight = false, keyJump = false, keyShoot = false;   // the white square's own input
@@ -828,6 +830,7 @@ function resetWhitesquare() {
   onGround = false;
   onPlatform = false;
   onYellow = false;
+  onMover = null;
   faceDir = 1;                         // the spawn looks right, into the level
 
   // Pieces die with the player, the ones on the ground too.
@@ -863,11 +866,11 @@ function overlapsRect(bx, by, bw, bh) {
 
 // Which face of a box at (by, bh) the player has to be put back onto: true for
 // its top, false for its underside. Decided by where they were before this
-// frame's fall — the shallower-overlap test alone isn't enough once a fall
-// clears a whole cell.
-function resolveToTop(by, bh) {
-  if (prevPy + psize <= by) return true;       // feet were above it: a landing
-  if (prevPy >= by + bh) return false;         // head was below it: a bonk
+// frame's fall — checking both current and previous block edges handles moving blocks.
+function resolveToTop(by, bh, dy = 0) {
+  const prevBy = by - dy;
+  if (prevPy + psize <= by || prevPy + psize <= prevBy) return true;       // feet were above it: a landing
+  if (prevPy >= by + bh || prevPy >= prevBy + bh) return false;            // head was below it: a bonk
   return (py + psize) - by <= (by + bh) - py;
 }
 
@@ -909,6 +912,7 @@ function updateWhitesquare() {
     onGround = false;
     onPlatform = false;
     onYellow = false;
+    onMover = null;
     audio.play(SFX_JUMP);
   } else if (jumpPressed && inWater) {
     vy = WATER_JUMP;
@@ -937,14 +941,16 @@ function updateWhitesquare() {
   onGround = false;
   onPlatform = false;
   onYellow = false;
+  onMover = null;
 
   for (const b of blocks) {
     if (b.off || !overlapsRect(b.x, b.y, b.size, b.size)) continue;
-    if (resolveToTop(b.y, b.size)) {
+    if (resolveToTop(b.y, b.size, b.dy)) {
       py = b.y - psize;
       vy = 0;
       onGround = true;
       if (b.kind === YELLOW) onYellow = true;
+      if (b.mover !== MOVER_NONE) onMover = b;
     } else {
       py = b.y + b.size;
       if (vy < 0) vy = 0;                      // stop a rising bonk, keep a fall falling
@@ -1199,6 +1205,10 @@ function updateGame() {
   platDx = platX - prevPlatX;
 
   updateMovers();                      // blocks Harry has shot into motion
+  if (onMover && !scattered) {         // carry the white square along with any shot-mover it stands on
+    px += onMover.dx;
+    py += onMover.dy;
+  }
 
   // The lift moves on its own; a rider is carried by however far it went.
   yellowDy = moveYellow();
@@ -1359,20 +1369,24 @@ let yellowDy = 0;                     // how far the lift moved this frame, for 
 // Moves the lift and reports how far it travelled, so a rider standing on it
 // can be carried along instead of left behind.
 function moveYellow() {
-  if (!yellowActive) return 0;
+  if (!yellowActive) {
+    for (const b of blocks) if (b.kind === YELLOW) b.dy = 0;
+    return 0;
+  }
   const prev = yellowY;
   yellowY += yellowDir * YELLOW_SPEED;
   if (yellowY >= YELLOW_BOTTOM) { yellowY = YELLOW_BOTTOM; yellowDir = -1; }
   if (yellowY <= YELLOW_TOP) { yellowY = YELLOW_TOP; yellowDir = 1; }
-  for (const b of blocks) if (b.kind === YELLOW) b.y = yellowY;   // collision reads this
-  return yellowY - prev;
+  const dy = yellowY - prev;
+  for (const b of blocks) if (b.kind === YELLOW) { b.y = yellowY; b.dy = dy; }   // collision reads this
+  return dy;
 }
 
 function resetYellow() {
   yellowActive = false;
   yellowY = YELLOW_TOP;
   yellowDir = 1;
-  for (const b of blocks) if (b.kind === YELLOW) b.y = YELLOW_TOP;
+  for (const b of blocks) if (b.kind === YELLOW) { b.y = YELLOW_TOP; b.dy = 0; }
 }
 
 // ---- The button: two 5px blocks on fine cells 14070-14071 ----
@@ -1658,7 +1672,13 @@ function blockShot(b) {
 
 function updateMovers() {
   for (const b of blocks) {
-    if (b.mover === MOVER_NONE || !b.moving) continue;
+    if (b.mover === MOVER_NONE) continue;
+    if (!b.moving) {
+      b.dx = 0;
+      b.dy = 0;
+      continue;
+    }
+    const prevX = b.x, prevY = b.y;
     b.moveT += STEP;
     if (b.mover === MOVER_UP_DOWN_1) {
       // one cell up from home and back, a smooth 2s loop
@@ -1669,6 +1689,8 @@ function updateMovers() {
       b.x = b.homeX;
       b.y = b.homeY + 4 * CELL * (1 - Math.cos(Math.PI * b.moveT / 2));
     }
+    b.dx = b.x - prevX;
+    b.dy = b.y - prevY;
   }
 }
 
@@ -1679,6 +1701,8 @@ function resetMovers() {
     b.moveT = 0;
     b.x = b.homeX;
     b.y = b.homeY;
+    b.dx = 0;
+    b.dy = 0;
   }
 }
 
@@ -1827,7 +1851,7 @@ const ANIM_NAMES = ['idle', 'running', 'jumping', 'crouch', 'prone', 'prone move
 
 const harry = {
   x: 0, y: 0, w: HARRY_STAND_W, h: HARRY_STAND_H, vy: 0, faceDir: 1,
-  onGround: false, onPlatform: false, onYellow: false, prevJump: false,
+  onGround: false, onPlatform: false, onYellow: false, onMover: null, prevJump: false,
   selected: false, anim: ANIM_IDLE, animT: 0, crouchT: 0,
   warping: false, warpT: 0, hitCooldown: 0,
   bullets: Array.from({ length: HARRY_BULLET_MAX }, () => ({ x: 0, y: 0, vx: 0, vy: 0, alive: false })),
@@ -1849,6 +1873,7 @@ function resetHarry() {
   harry.onGround = false;
   harry.onPlatform = false;
   harry.onYellow = false;
+  harry.onMover = null;
   harry.prevJump = false;
   harry.anim = ANIM_IDLE;
   harry.animT = 0;
@@ -2023,6 +2048,15 @@ function updateHarry() {
     return;
   }
 
+  // Carry Harry with any vertical lift or shot-mover before jump and pose checks,
+  // so an upward-moving block never overlaps his feet and blocks fitHarryBox(),
+  // and a downward-moving block never drops out from under him.
+  if (l1 && h.onYellow) h.y += yellowDy;
+  if (l1 && h.onMover) {
+    h.x += h.onMover.dx;
+    h.y += h.onMover.dy;
+  }
+
   // ---- input, only while it's the selected character ----
   let left = false, right = false, down = false, jumpHeld = false, proneHeld = false;
   if (h.selected) {
@@ -2049,6 +2083,7 @@ function updateHarry() {
     h.onGround = false;
     h.onPlatform = false;
     h.onYellow = false;
+    h.onMover = null;
     justJumped = true;
     audio.play(SFX_JUMP);
   }
@@ -2103,7 +2138,6 @@ function updateHarry() {
   let speed = 0;
   if (anim === ANIM_RUN || anim === ANIM_JUMP) speed = HARRY_SPEED;
   else if (anim === ANIM_PRONE_MOVE) speed = HARRY_PRONE_SPEED;
-  if (h.onYellow) h.y += yellowDy;     // the lift carries its rider before anything else moves
 
   const startX = h.x;
   if (h.onPlatform) h.x += platDx;     // the sliding platform carries its rider sideways
@@ -2129,16 +2163,19 @@ function updateHarry() {
   h.onGround = false;
   h.onPlatform = false;
   h.onYellow = false;
+  h.onMover = null;
   for (const b of solids) {
     if (b.off) continue;
     if (h.x >= b.x + b.size || h.x + h.w <= b.x) continue;
     if (h.y >= b.y + b.size || h.y + h.h <= b.y) continue;
-    if (prevY + h.h <= b.y) {
+    const prevBy = b.y - b.dy;
+    if (prevY + h.h <= b.y || prevY + h.h <= prevBy) {
       h.y = b.y - h.h;
       h.vy = 0;
       h.onGround = true;
       if (b.kind === YELLOW) h.onYellow = true;
-    } else if (prevY >= b.y + b.size) {
+      if (b.mover !== MOVER_NONE) h.onMover = b;
+    } else if (prevY >= b.y + b.size || prevY >= prevBy + b.size) {
       h.y = b.y + b.size;
       if (h.vy < 0) h.vy = 0;
     } else if ((h.y + h.h) - b.y <= (b.y + b.size) - h.y) {
@@ -2148,6 +2185,7 @@ function updateHarry() {
       h.vy = 0;
       h.onGround = true;
       if (b.kind === YELLOW) h.onYellow = true;
+      if (b.mover !== MOVER_NONE) h.onMover = b;
     } else {
       h.y = b.y + b.size;
       if (h.vy < 0) h.vy = 0;

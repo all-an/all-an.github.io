@@ -7,6 +7,11 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+<!-- subtle small-cell background grid toggled with the "g" key; sits behind .wrap -->
+<div class="grid-overlay" id="grid-overlay" aria-hidden="true">
+  <div class="grid-cell-highlight" id="grid-cell-highlight"></div>
+</div>
+
 <div class="wrap">
 
 
@@ -53,6 +58,15 @@
     <strong class="toast-title" id="toast-title"></strong>
     <span class="toast-detail" id="toast-detail"></span>
   </div>
+</div>
+
+<!-- compact HUD shown while the background grid is active; lists sequential hovered cell numbers -->
+<div class="grid-hud" id="grid-hud" aria-hidden="true">
+  <span class="grid-hud-label">GRID</span>
+  <div class="grid-hud-sequence" id="grid-hud-sequence">
+    <span class="grid-hud-empty">—</span>
+  </div>
+  <span class="grid-hud-coords" id="grid-hud-coords"></span>
 </div>
 
 <script src="script.js"></script>
