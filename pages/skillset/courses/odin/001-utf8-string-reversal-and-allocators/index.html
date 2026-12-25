@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UTF-8 String Reversal, Runes, Context &amp; Allocators — Odin Courses</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top-links">
+    <a class="back" href="../odin.html">← Odin Courses</a>
+    <a class="back" href="../bookmarks/">🔖 Bookmarks</a>
+  </div>
+
+  <h1>UTF-8 String Reversal, Runes, Context &amp; Allocators</h1>
+  <div class="meta">
+    <span class="badge badge-cat">Memory &amp; Context</span>
+    <span class="badge" id="statusBadge"></span>
+  </div>
+
+  <div class="actions">
+    <button id="markDone">Mark done</button>
+    <button id="markPlanned">Mark planned</button>
+    <button id="markInProgress">Mark in progress</button>
+  </div>
+
+  <p class="desc">A deep, line-by-line breakdown of UTF-8 string reversal in Odin: how <code>string</code> differs from <code>[]rune</code>, why reversing raw bytes corrupts multi-byte Unicode characters, how Odin's implicit <code>context</code> and <code>allocator</code> parameters work, how <code>defer delete(...)</code> prevents leaks, and how to build &amp; debug the program in VS Code on Windows with <code>launch.json</code> and <code>tasks.json</code>.</p>
+
+  <details class="explain toc" open>
+    <summary>Course 2 Table of Contents</summary>
+    <ol class="toc-list">
+      <li><a href="#step-1">1. The Complete Program &amp; Project Structure</a></li>
+      <li><a href="#step-2">2. VS Code Setup for Windows (launch.json &amp; tasks.json)</a></li>
+      <li><a href="#step-3">3. Line-by-Line: package, import, and main</a></li>
+      <li><a href="#step-4">4. What are context and allocator?</a></li>
+      <li><a href="#step-5">5. What is a rune? Why Convert UTF-8 Strings to Runes?</a></li>
+      <li><a href="#step-6">6. Line-by-Line Walkthrough of reverse_string</a></li>
+      <li><a href="#step-7">7. Running, Printing &amp; Debugging in VS Code (F5)</a></li>
+    </ol>
+  </details>
+
+  <!-- Step 1 -->
+  <section class="step" id="step-1">
+    <div class="step-head">
+      <h2>Step 1 — The Complete Program &amp; Project Structure</h2>
+      <button class="bookmark-btn" data-step="step-1" data-title="The Complete Program & Project Structure" title="Bookmark this step">☆</button>
+    </div>
+    <p>Create a project folder (for example <code>reverse_string_demo/</code>) with a <code>main.odin</code> file and a <code>.vscode/</code> folder for Windows build and debug configuration:</p>
+    <pre><code>reverse_string_demo/
+├── .vscode/
+│   ├── launch.json
+│   └── tasks.json
+└── main.odin</code></pre>
+    <div class="file-loc"><strong>reverse_string_demo/main.odin</strong> <span>— complete program (lines 1–33)</span></div>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:unicode/utf8"
+
+main :: proc() {
+    fmt.println("hello world")
+    reverse_string("hello")
+}
+
+reverse_string :: proc(
+    string_to_reverse: string,
+    allocator := context.allocator
+) -> string {
+    if len(string_to_reverse) == 0 {
+        return ""
+    }
+
+    runes := utf8.string_to_runes(
+        string_to_reverse,
+        allocator
+    )
+    defer delete(runes, allocator)
+
+    left := 0
+    right := len(runes) - 1
+    for left < right {
+        runes[left], runes[right] = runes[right], runes[left]
+        left += 1
+        right -= 1
+    }
+
+    return utf8.runes_to_string(runes, allocator)
+}</code></pre>
+    <details class="explain">
+      <summary>Quick test from the terminal</summary>
+      <p>Inside <code>reverse_string_demo/</code>, run <code>odin run .</code> to compile and execute immediately. You will see <code>hello world</code> printed in the terminal. In Step 7 we will also print the returned reversed string and free it cleanly.</p>
+    </details>
+  </section>
+
+  <!-- Step 2 -->
+  <section class="step" id="step-2">
+    <div class="step-head">
+      <h2>Step 2 — VS Code Setup for Windows (<code>launch.json</code> &amp; <code>tasks.json</code>)</h2>
+      <button class="bookmark-btn" data-step="step-2" data-title="VS Code Setup for Windows (launch.json & tasks.json)" title="Bookmark this step">☆</button>
+    </div>
+    <p>On Windows, install the <strong>CodeLLDB</strong> extension (<code>vadimcn.vscode-lldb</code>) in VS Code so <code>"type": "lldb"</code> works seamlessly with Odin's PDB/DWARF debug symbols. Then create two files inside <code>.vscode/</code>:</p>
+
+    <div class="file-loc"><strong>.vscode/launch.json</strong> <span>— debugger configuration (lines 1–15)</span></div>
+    <pre><code>{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Odin Debug (LLDB)",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/${workspaceRootFolderName}",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "Build Odin (Debug)",
+            "console": "integratedTerminal"
+        }
+    ]
+}</code></pre>
+
+    <div class="file-loc"><strong>.vscode/tasks.json</strong> <span>— pre-launch build task (lines 1–13)</span></div>
+    <pre><code>{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build Odin (Debug)",
+            "type": "shell",
+            "command": "odin build . -debug",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        }
+    ]
+}</code></pre>
+
+    <details class="explain">
+      <summary>What every field in launch.json and tasks.json does</summary>
+      <ul>
+        <li><code>"type": "lldb"</code> — Uses CodeLLDB to debug the native executable generated by Odin.</li>
+        <li><code>"program": "${workspaceFolder}/${workspaceRootFolderName}"</code> — When you run <code>odin build . -debug</code> without <code>-out:</code>, Odin names the output binary after the current folder (on Windows, <code>reverse_string_demo.exe</code>; CodeLLDB resolves the executable inside <code>${workspaceFolder}</code>).</li>
+        <li><code>"preLaunchTask": "Build Odin (Debug)"</code> — Automatically runs the matching task label in <code>tasks.json</code> before starting the debugger every time you press <code>F5</code>.</li>
+        <li><code>"console": "integratedTerminal"</code> — Runs your program in VS Code's integrated terminal so <code>fmt.println</code> output and interactive input work normally.</li>
+        <li><code>"command": "odin build . -debug"</code> — Compiles all <code>.odin</code> files in the current package directory with debug symbols enabled.</li>
+        <li><code>"group": { "kind": "build", "isDefault": true }</code> — Makes this the default build task for <code>Ctrl+Shift+B</code>.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- Step 3 -->
+  <section class="step" id="step-3">
+    <div class="step-head">
+      <h2>Step 3 — Line-by-Line: <code>package</code>, <code>import</code>, and <code>main</code></h2>
+      <button class="bookmark-btn" data-step="step-3" data-title="Line-by-Line: package, import, and main" title="Bookmark this step">☆</button>
+    </div>
+    <p>Let's examine lines 1–9:</p>
+    <pre><code class="language-odin">package main
+
+import "core:fmt"
+import "core:unicode/utf8"
+
+main :: proc() {
+    fmt.println("hello world")
+    reverse_string("hello")
+}</code></pre>
+    <ul>
+      <li><strong>Line 1 — <code>package main</code></strong>: Every Odin file belongs to a package. The entry-point executable must declare <code>package main</code> and define a <code>main</code> procedure.</li>
+      <li><strong>Line 3 — <code>import "core:fmt"</code></strong>: Imports Odin's standard formatting and printing package from the built-in <code>core:</code> library collection.</li>
+      <li><strong>Line 4 — <code>import "core:unicode/utf8"</code></strong>: Imports Odin's UTF-8 encoding/decoding utilities, which provide <code>utf8.string_to_runes</code> and <code>utf8.runes_to_string</code>.</li>
+      <li><strong>Line 6 — <code>main :: proc()</code></strong>: The <code>::</code> operator defines a <strong>compile-time constant</strong>. Here, <code>main</code> is bound permanently to a procedure taking no arguments and returning nothing.</li>
+      <li><strong>Line 7 — <code>fmt.println("hello world")</code></strong>: Prints <code>"hello world"</code> followed by a newline to standard output.</li>
+      <li><strong>Line 8 — <code>reverse_string("hello")</code></strong>: Calls <code>reverse_string</code> with <code>"hello"</code>. Because we only passed 1 argument, Odin fills in the 2nd parameter automatically using its default value: <code>context.allocator</code>. Note that in this line the returned string is ignored (and therefore its allocated memory is not freed unless captured with <code>res := reverse_string("hello")</code> and freed with <code>delete(res)</code>).</li>
+    </ul>
+  </section>
+
+  <!-- Step 4 -->
+  <section class="step" id="step-4">
+    <div class="step-head">
+      <h2>Step 4 — What are <code>context</code> and <code>allocator</code>?</h2>
+      <button class="bookmark-btn" data-step="step-4" data-title="What are context and allocator?" title="Bookmark this step">☆</button>
+    </div>
+    <p>Look at the procedure signature on lines 11–14:</p>
+    <pre><code class="language-odin">reverse_string :: proc(
+    string_to_reverse: string,
+    allocator := context.allocator
+) -> string</code></pre>
+    <ul>
+      <li><strong><code>string_to_reverse: string</code></strong>: The input string to reverse.</li>
+      <li><strong><code>allocator := context.allocator</code></strong>: An optional parameter with a default value. Its type is inferred as <code>mem.Allocator</code> because <code>context.allocator</code> has that type.</li>
+      <li><strong><code>-&gt; string</code></strong>: The return type — a newly allocated UTF-8 string.</li>
+    </ul>
+
+    <details class="explain" open>
+      <summary>What is Odin's implicit <code>context</code>?</summary>
+      <p>In Odin, every procedure call (using the default <code>"odin"</code> calling convention) receives an invisible, thread-local <code>context</code> struct. You never have to pass it manually, yet it is available inside every procedure.</p>
+      <p><code>context</code> carries runtime policies for the current scope, including:</p>
+      <ul>
+        <li><code>context.allocator</code> — the default general-purpose heap allocator (used by <code>new</code>, <code>make</code>, dynamic arrays, maps, etc.).</li>
+        <li><code>context.temp_allocator</code> — a fast scratch/arena allocator for short-lived allocations cleared with <code>free_all(context.temp_allocator)</code>.</li>
+        <li><code>context.logger</code> — the active logger for <code>core:log</code>.</li>
+        <li><code>context.assertion_failure_proc</code> — handler called when an <code>assert</code> fails.</li>
+      </ul>
+    </details>
+
+    <details class="explain" open>
+      <summary>What is an <code>allocator</code>, and why accept it as a parameter?</summary>
+      <p>An <code>allocator</code> (<code>mem.Allocator</code>) is a lightweight struct containing a procedure pointer and a data pointer that knows how to allocate, resize, and free memory.</p>
+      <p>By writing <code>allocator := context.allocator</code>, <code>reverse_string</code> follows Odin's standard library convention:</p>
+      <ul>
+        <li><strong>Convenient by default</strong>: Callers can simply write <code>reverse_string("hello")</code> and it uses <code>context.allocator</code>.</li>
+        <li><strong>Explicit when needed</strong>: Callers can pass <code>reverse_string("hello", context.temp_allocator)</code> or a custom arena allocator for zero-leak scratch memory without modifying <code>context</code> for the whole scope.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- Step 5 -->
+  <section class="step" id="step-5">
+    <div class="step-head">
+      <h2>Step 5 — What is a <code>rune</code>? Why Convert UTF-8 Strings to Runes?</h2>
+      <button class="bookmark-btn" data-step="step-5" data-title="What is a rune? Why Convert UTF-8 Strings to Runes?" title="Bookmark this step">☆</button>
+    </div>
+    <p>In Odin, a <code>string</code> is an <strong>immutable sequence of UTF-8 bytes</strong> (a pointer + byte length), <em>not</em> an array of characters.</p>
+    <p>A <strong><code>rune</code></strong> is a 32-bit signed integer (<code>distinct i32</code>, 4 bytes) that represents a single <strong>Unicode code point</strong> — such as <code>'h'</code>, <code>'é'</code>, <code>'中'</code>, or <code>'🚀'</code>.</p>
+
+    <details class="explain" open>
+      <summary>Why not just reverse the bytes of the string directly?</summary>
+      <p>For plain ASCII like <code>"hello"</code>, every character is 1 byte, so reversing bytes happens to work. However, UTF-8 uses <strong>1 to 4 bytes per character</strong>:</p>
+      <ul>
+        <li><code>'h'</code> = 1 byte: <code>[0x68]</code></li>
+        <li><code>'é'</code> = 2 bytes: <code>[0xC3, 0xA9]</code></li>
+        <li><code>'🚀'</code> = 4 bytes: <code>[0xF0, 0x9F, 0x9A, 0x80]</code></li>
+      </ul>
+      <p>If you reversed the raw bytes of <code>"café"</code>, the 2 bytes of <code>'é'</code> would flip to <code>[0xA9, 0xC3]</code> — which is <strong>invalid UTF-8</strong>! Converting the string into a slice of runes (<code>[]rune</code>) decodes each multi-byte sequence into a single fixed-width code point so swapping elements never splits a character apart.</p>
+    </details>
+  </section>
+
+  <!-- Step 6 -->
+  <section class="step" id="step-6">
+    <div class="step-head">
+      <h2>Step 6 — Line-by-Line Walkthrough of <code>reverse_string</code></h2>
+      <button class="bookmark-btn" data-step="step-6" data-title="Line-by-Line Walkthrough of reverse_string" title="Bookmark this step">☆</button>
+    </div>
+    <pre><code class="language-odin">    if len(string_to_reverse) == 0 {
+        return ""
+    }
+
+    runes := utf8.string_to_runes(
+        string_to_reverse,
+        allocator
+    )
+    defer delete(runes, allocator)
+
+    left := 0
+    right := len(runes) - 1
+    for left < right {
+        runes[left], runes[right] = runes[right], runes[left]
+        left += 1
+        right -= 1
+    }
+
+    return utf8.runes_to_string(runes, allocator)</code></pre>
+    <ul>
+      <li><strong>Lines 15–17 — <code>if len(string_to_reverse) == 0 { return "" }</code></strong>: Early guard clause. <code>len(string_to_reverse)</code> returns the byte count in O(1) time. If the string is empty, there is nothing to decode or allocate — return the empty string literal <code>""</code> immediately.</li>
+      <li><strong>Lines 19–22 — <code>runes := utf8.string_to_runes(string_to_reverse, allocator)</code></strong>: Decodes the UTF-8 bytes into a newly allocated slice <code>[]rune</code> using <code>allocator</code>. For <code>"hello"</code>, <code>runes</code> has 5 elements: <code>['h', 'e', 'l', 'l', 'o']</code>.</li>
+      <li><strong>Line 23 — <code>defer delete(runes, allocator)</code></strong>: Schedules <code>delete(runes, allocator)</code> to run automatically right when <code>reverse_string</code> exits — <em>after</em> the <code>return</code> expression on line 32 is evaluated! This guarantees the temporary <code>[]rune</code> buffer is never leaked.</li>
+      <li><strong>Line 25 — <code>left := 0</code></strong>: Initializes the left index at the start of the slice (type inferred as <code>int</code>).</li>
+      <li><strong>Line 26 — <code>right := len(runes) - 1</code></strong>: Initializes the right index at the last rune in the slice.</li>
+      <li><strong>Line 27 — <code>for left &lt; right</code></strong>: Odin has only one loop keyword (<code>for</code>). With just a condition, it works like a <code>while</code> loop, continuing until the two pointers meet in the middle.</li>
+      <li><strong>Line 28 — <code>runes[left], runes[right] = runes[right], runes[left]</code></strong>: Simultaneous multi-assignment swaps both runes in place without needing a temporary variable.</li>
+      <li><strong>Lines 29–30 — <code>left += 1</code> and <code>right -= 1</code></strong>: Moves both indices one step closer to the center.</li>
+      <li><strong>Line 32 — <code>return utf8.runes_to_string(runes, allocator)</code></strong>: Encodes the reversed <code>[]rune</code> slice back into a newly allocated UTF-8 <code>string</code> using <code>allocator</code>, returns it to the caller, and then triggers the <code>defer delete(runes, allocator)</code> cleanup.</li>
+    </ul>
+  </section>
+
+  <!-- Step 7 -->
+  <section class="step" id="step-7">
+    <div class="step-head">
+      <h2>Step 7 — Running, Printing &amp; Debugging in VS Code (<code>F5</code>)</h2>
+      <button class="bookmark-btn" data-step="step-7" data-title="Running, Printing & Debugging in VS Code (F5)" title="Bookmark this step">☆</button>
+    </div>
+    <p>Update <code>main</code> so you capture, print, and free the returned strings (testing both ASCII and multi-byte UTF-8):</p>
+    <div class="file-loc"><strong>reverse_string_demo/main.odin</strong> <span>— updated main() to print &amp; free (lines 6–14)</span></div>
+    <pre><code class="language-odin">main :: proc() {
+    fmt.println("hello world")
+
+    s1 := reverse_string("hello")
+    defer delete(s1)
+    fmt.println(s1) // olleh
+
+    s2 := reverse_string("café 🚀")
+    defer delete(s2)
+    fmt.println(s2) // 🚀 éfac
+}</code></pre>
+    <p>Now debug it in VS Code on Windows:</p>
+    <ol>
+      <li>Click the gutter next to <code>runes[left], runes[right] = runes[right], runes[left]</code> to set a red breakpoint.</li>
+      <li>Press <strong><code>F5</code></strong>. VS Code runs the <code>Build Odin (Debug)</code> task (<code>odin build . -debug</code>) and launches <code>Odin Debug (LLDB)</code>.</li>
+      <li>When execution pauses at the breakpoint, open the <strong>Variables</strong> panel to inspect <code>left</code>, <code>right</code>, <code>runes</code>, and <code>allocator</code>, then press <strong><code>F10</code></strong> (Step Over) to watch the two pointers swap runes step by step.</li>
+    </ol>
+    <details class="explain">
+      <summary>Why the caller should <code>delete(s1)</code></summary>
+      <p><code>reverse_string</code> frees its internal <code>runes</code> slice with <code>defer delete(runes, allocator)</code>, but the returned <code>string</code> from <code>utf8.runes_to_string(runes, allocator)</code> belongs to the caller. Calling <code>defer delete(s1)</code> in <code>main</code> frees it cleanly using <code>context.allocator</code>. If you instead pass <code>context.temp_allocator</code>, you can skip individual <code>delete</code> calls and clear everything at once with <code>free_all(context.temp_allocator)</code>.</p>
+    </details>
+  </section>
+
+</div>
+<script src="odin-highlight.js"></script>
+<script src="line-numbers.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

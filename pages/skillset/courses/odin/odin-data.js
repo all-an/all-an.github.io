@@ -26,4 +26,5 @@ const statusClass = { completed: 'status-completed', inprogress: 'status-inprogr
 // `url` to the course/certificate ("#" when there isn't one yet).
 const DATA = [
   { n: "Text Adventure RPG in Odin (Full Language Reference)", cat: "fundamentals", status: "inprogress", page: "000-text-adventure-rpg-in-odin" },
+  { n: "UTF-8 String Reversal, Runes, Context & Allocators", cat: "memory", status: "inprogress", page: "001-utf8-string-reversal-and-allocators" },
 ];
